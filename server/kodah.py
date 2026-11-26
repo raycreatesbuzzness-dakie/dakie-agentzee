@@ -99,11 +99,11 @@ def _run(sid: str, text: str):
                                        "text": str(c.get("content"))[:300]})
 
     try:
-        r = run_claude("kodah", text, cwd=SKILL, tools=TOOLS, log=DIR / f"{sid}.log",
-                       add_dirs=[DATA, PROJECTS], resume=s.get("claude_session"), on_event=on_event,
+        r = run_claude("kodah", text, cwd=APP, tools=TOOLS, log=DIR / f"{sid}.log",
+                       add_dirs=[SKILL, DATA, PROJECTS], resume=s.get("claude_session"), on_event=on_event,
                        permission=settings().get("kodah_permission", "acceptEdits"), run_key=f"kodah-{sid}",
                        system_extra=("You are chatting with the owner inside the Agent-zee UI (localhost). The app code "
-                                     f"is in {APP}; the pipeline code in {SKILL}/scripts/dakie. After code changes to "
+                                     f"is the dakie-agentzee repo at {APP}; the clipping engine is the dakie-clips repo at {SKILL} (pipeline code in scripts/dakie). After code changes to "
                                      "agentzee/server, tell the owner to click Restart server in Settings. Reply in short, "
                                      "plain language with what you changed and how to check it."))
         if r["text"] and r["text"] not in reply["text"]:

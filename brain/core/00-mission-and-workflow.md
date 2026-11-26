@@ -56,4 +56,5 @@ The owner is the human who runs this system. The owner can override any decision
 - Projects: `~/DakieClips/projects/<name>/` (`final/` holds the deliverables and `publish_log.json`)
 - Config: `~/DakieClips/config.json`
 - Agent-zee data (approvals, jobs, reports, BRAIN uploads): `~/DakieClips/agentzee/`
-- Skill and references: `~/.claude/skills/dakie-clips/` (`SKILL.md`, `references/editing.md`, `references/seo.md`, `references/publishing.md`, `references/copyright.md`)
+- Agent-zee app (repo **dakie-agentzee**): `~/.claude/skills/dakie-agentzee/`
+- Clipping engine (repo **dakie-clips**): `~/.claude/skills/dakie-clips/` (`SKILL.md`, `references/editing.md`, `references/seo.md`, `references/publishing.md`, `references/copyright.md`)

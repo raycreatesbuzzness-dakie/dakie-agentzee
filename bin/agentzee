@@ -1,5 +1,6 @@
 #!/bin/sh
 # agentzee: start / stop the Dakie Agent-zee local system (http://localhost:4747)
+# Part of the Dakie family: dakie-agentzee (this app) drives dakie-clips (the clipping engine).
 APP="$(cd "$(dirname "$(realpath "$0")")/.." && pwd)"
 DATA="$HOME/DakieClips/agentzee"
 PY="$HOME/.dakie_clips/venv/bin/python"
@@ -30,6 +31,11 @@ case "${1:-start}" in
   restart) "$0" stop; sleep 1; "$0" start --no-open ;;
   status) if running; then echo "running (pid $(cat "$DATA/server.pid")): $URL"; else echo "stopped"; fi ;;
   open) open "$URL" ;;
+  update)
+    echo "Updating dakie-agentzee…"; git -C "$APP" pull --ff-only
+    ENGINE="$HOME/.claude/skills/dakie-clips"
+    if [ -d "$ENGINE/.git" ]; then echo "Updating dakie-clips…"; git -C "$ENGINE" pull --ff-only; fi
+    "$0" restart ;;
   logs) tail -n 80 -f "$DATA/logs/server.log" ;;
   login)
     B="$(claude_bin)"
@@ -37,5 +43,5 @@ case "${1:-start}" in
     echo "Signing in to Claude Code for the agents. If it asks, choose your Claude account (Pro/Max)."
     echo "When you see the Claude prompt, type /exit."
     "$B" ;;
-  *) echo "usage: agentzee start|stop|restart|status|open|logs|login" ;;
+  *) echo "usage: agentzee start|stop|restart|status|open|logs|login|update" ;;
 esac

@@ -8,9 +8,9 @@ Agents read this to know which tool to reach for. Kodah keeps it up to date.
 | Piece | What it does | Used by | Status |
 |---|---|---|---|
 | **Claude Code CLI** (`claude -p`) | The AI brain for every agent step that needs judgment (ranking moments, writing edit plans, SEO copy, reviews, Kodah's coding). Runs headless with your Claude Pro/Max sign-in. | All agents | Bundled with the Claude app. **Sign in once**: open Terminal, run `agentzee login` |
-| **Dakie Clips skill** (`~/.claude/skills/dakie-clips`) | The clipping pipeline: rights check, scan, candidates, prepare, render, package, publish | Edith, Poseo | Installed |
+| **Dakie Clips skill** (`~/.claude/skills/dakie-clips`, repo dakie-clips) | The clipping pipeline: rights check, scan, candidates, prepare, render, package, publish | Edith, Poseo | Installed |
 | **`dakie` CLI** (`~/.local/bin/dakie`) | Command-line front end of the skill | Edith, Poseo, Jannet | Installed |
-| **Agent-zee server** (`agentzee start`) | Local web server on `http://localhost:4747`: UI, workflow engine, scheduler, approvals, notifications | Everyone | This app |
+| **Agent-zee server** (`agentzee start`, repo dakie-agentzee) | Local web server on `http://localhost:4747`: UI, workflow engine, scheduler, approvals, notifications | Everyone | This app |
 
 ## 2. Media tools
 

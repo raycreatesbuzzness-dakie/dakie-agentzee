@@ -1,37 +1,84 @@
 # Dakie Agent-zee
 
-A local AI team that runs the Dakie Clips workflow end to end, shown as a 3D voxel office.
-Everything runs on your Mac at **http://localhost:4747**. No cloud hosting.
+**The AI team that runs [Dakie Clips](https://github.com/raycreatesbuzzness-dakie/dakie-clips).**
+Six AI agents research viral GTA 6 streams, clip them, review, write the SEO and publish, while you
+watch them work in a 3D voxel office on your own Mac (http://localhost:4747).
 
-| Agent | Job |
-|---|---|
-| **DAKIE** (Manager) | Approves every step, escalates to you, sends daily/weekly reports, runs the weekly meeting |
-| **LUKIE** (Researcher) | Finds 5 high-view GTA 6 streams a day; weekly viral-Shorts insights |
-| **EDITH** (Editor) | Rights check, scan, top 20 moments, edits and renders 10 clips per stream, one stream at a time |
-| **POSEO** (Publisher) | Titles, captions, hashtags, SEO; builds the publish plan and posts |
-| **KODAH** (System Builder) | Claude Code inside the app: you chat with him to change the system |
-| **JANNET** (Cleaner) | Moves published projects' working files to the Trash |
+## The Dakie family
 
-## Start / stop
+Two repos, one workflow:
+
+| Repo | What it is | You use it to… |
+|---|---|---|
+| [**dakie-clips**](https://github.com/raycreatesbuzzness-dakie/dakie-clips) | The clipping **engine**: a Claude Code skill + `dakie` CLI (rights check, scan, top 20, edit, render, SEO, publish) | Clip one stream by hand: `dakie_clips <url>` in Claude Code |
+| [**dakie-agentzee**](https://github.com/raycreatesbuzzness-dakie/dakie-agentzee) (this repo) | The **team**: agents, approvals, BRAIN, scheduler, reports and the 3D office that drive the engine | Run the whole daily workflow (5 streams → 50 clips) on autopilot with approvals |
+
+```
+            you (approvals: web UI · Telegram · WhatsApp)
+                              │
+        ┌──────────── dakie-agentzee ─────────────┐
+        │ DAKIE  LUKIE  EDITH  POSEO  KODAH JANNET │   3D office · BRAIN · reports
+        └───────────────┬─────────────────────────┘
+                        │  dakie init / scan / prepare / render / package / publish
+        ┌───────────────▼─────────────────────────┐
+        │              dakie-clips                 │   yt-dlp · whisper · ffmpeg · platform APIs
+        └──────────────────────────────────────────┘
+```
+
+Same workflow in both: **research → rights → top 20 → pick 10 → edit → review → SEO → publish → clean up.**
+In dakie-clips you are the approver in chat; in Agent-zee, Dakie approves the steps you hand him and asks you for the rest.
+
+## The team
+
+| Agent | Role | Job |
+|---|---|---|
+| **DAKIE** | Manager | Approves every step, escalates to you, daily/weekly reports, weekly meeting |
+| **LUKIE** | Researcher | 5 high-view GTA 6 streams a day; weekly viral-Shorts insights |
+| **EDITH** | Editor | Top 20 moments, edits and renders 10 clips per stream, one stream at a time |
+| **POSEO** | Publisher | Titles, captions, hashtags, SEO; publish plan; posting |
+| **KODAH** | System Builder | Claude Code inside the app: chat with him to change either repo |
+| **JANNET** | Cleaner | Moves published projects' working files to the Trash |
+
+## Install (macOS)
 
 ```bash
-agentzee start      # starts the server and opens the browser
-agentzee stop
-agentzee restart
-agentzee status
-agentzee logs
-agentzee login      # one-time: sign the Claude engine in with your Claude plan
+git clone https://github.com/raycreatesbuzzness-dakie/dakie-agentzee ~/.claude/skills/dakie-agentzee
+~/.claude/skills/dakie-agentzee/install.sh
+```
+
+The installer also installs **dakie-clips** (the engine) if it isn't there yet, then adds the `agentzee` command.
+Then sign the agents' Claude engine in once and start:
+
+```bash
+agentzee login
+agentzee start
+```
+
+## Commands
+
+```bash
+agentzee start | stop | restart | status | logs
+agentzee login      # one-time Claude sign-in for the agents (uses your Claude plan)
+agentzee update     # pulls both dakie-agentzee and dakie-clips, then restarts
 ```
 
 ## How it works
 
-- **Server**: `server/app.py` (Python standard library, uses the Dakie Clips venv). Binds to 127.0.0.1 only.
-- **Workflow engine**: `server/pipeline.py`. Each stage is either a `dakie` CLI command (no credits) or a
-  headless Claude Code run as the matching agent (`claude -p`, with the shared BRAIN as its system prompt).
-- **Approvals**: `server/approvals.py`. Settings decide whether Dakie (AI or rule check) or you decide each gate.
-  System changes and RED rights always need you. Publishing defaults to you.
-- **BRAIN**: `brain/` (built-in docs) + `~/DakieClips/agentzee/brain/` (your uploads and knowledge notes).
-- **Office**: `web/office.js` (three.js). Animations run in the browser only and cost no credits.
-  Day/Night shift follows Philippine time.
-- **Messaging**: Telegram bot (two-way approvals), WhatsApp Cloud API (one-way), macOS notifications.
-- **Data**: `~/DakieClips/agentzee/` (settings, approvals, jobs, activity, reports, Kodah sessions, secrets.json with 600 permissions).
+- **Server** `server/app.py`: Python standard library on the dakie-clips venv, bound to 127.0.0.1 only.
+- **Workflow engine** `server/pipeline.py`: mechanical steps call the `dakie` CLI (no credits); judgment steps run
+  headless Claude Code as the matching agent with the shared BRAIN as its system prompt.
+- **Approvals** `server/approvals.py`: per gate, Dakie (AI/rule check) or you. System changes and RED rights always need you; publishing defaults to you.
+- **BRAIN** `brain/` + `~/DakieClips/agentzee/brain/`: core workflow, agent playbooks, the dakie-clips skill docs, your uploaded `.md` skills.
+- **Office** `web/office.js` (three.js): runs only in the browser, costs no credits. Day/Night follows Philippine time.
+- **Messaging**: Telegram (two-way approvals), WhatsApp Cloud API (one-way), macOS notifications.
+- **Data** `~/DakieClips/agentzee/`; projects are shared with dakie-clips in `~/DakieClips/projects/`.
+
+## Compatibility
+
+Built against dakie-clips `5e440f5` (v2 layout, TikTok Direct Post). The contract between the repos is the
+`dakie` CLI and the project folder layout (`analysis/top20.json`, `clips/clip_NN/plan.json`, `final/`).
+Change one, update the other.
+
+## License
+
+MIT, same as dakie-clips.

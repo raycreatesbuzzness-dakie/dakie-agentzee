@@ -45,6 +45,18 @@ def publish_status() -> str:
     return _pub_cache["v"]
 
 
+def engine_info() -> dict:
+    """The connected dakie-clips engine (the sister repo the agents drive)."""
+    from store import SKILL
+    info = {"repo": "dakie-clips", "path": str(SKILL), "installed": (SKILL / "SKILL.md").exists(), "commit": None}
+    try:
+        info["commit"] = subprocess.run(["git", "-C", str(SKILL), "log", "-1", "--format=%h %s"],
+                                        capture_output=True, text=True, timeout=10).stdout.strip()
+    except Exception:  # noqa: BLE001
+        pass
+    return info
+
+
 def state() -> dict:
     s = settings()
     sec = secrets()
@@ -53,7 +65,7 @@ def state() -> dict:
         "approvals": approvals.listing("pending"), "jobs": pipeline.jobs()[-60:],
         "stage_labels": pipeline.STAGE_LABEL, "stages": pipeline.STAGES,
         "activity": recent_activity(120), "today": scheduler.summary(), "stats": today_stats(),
-        "claude": agents.claude_status(), "kodah": kodah.sessions(),
+        "claude": agents.claude_status(), "kodah": kodah.sessions(), "engine": engine_info(),
         "secrets_set": {k: bool(sec.get(k)) for k in ("telegram_token", "telegram_chat_id", "whatsapp_token",
                                                       "whatsapp_phone_id", "whatsapp_to")},
     }
