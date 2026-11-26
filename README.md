@@ -60,7 +60,12 @@ agentzee start
 agentzee start | stop | restart | status | logs
 agentzee login      # one-time Claude sign-in for the agents (uses your Claude plan)
 agentzee update     # pulls both dakie-agentzee and dakie-clips, then restarts
+agentzee autostart on|off   # start by itself at login and restart after a crash (macOS LaunchAgent)
 ```
+
+With auto-start on, every time the Mac turns on: unfinished streams resume from their last finished step,
+and any daily routine whose time has passed (research, report, cleanup) runs once for that day.
+Nothing runs while the Mac is off or asleep.
 
 ## How it works
 

@@ -6,9 +6,16 @@ DATA="$HOME/DakieClips/agentzee"
 PY="$HOME/.dakie_clips/venv/bin/python"
 PORT="${AGENTZEE_PORT:-4747}"
 URL="http://localhost:$PORT"
+LABEL="com.dakie.agentzee"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+DOMAIN="gui/$(id -u)"
 mkdir -p "$DATA/logs"
 
 running() { [ -f "$DATA/server.pid" ] && kill -0 "$(cat "$DATA/server.pid")" 2>/dev/null; }
+autostart() { [ -f "$PLIST" ]; }
+loaded() { launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; }
+wait_up() { for i in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 0.5; curl -s -o /dev/null "$URL/api/settings" && return 0; done; return 1; }
+kill_pid() { running && kill "$(cat "$DATA/server.pid")" 2>/dev/null; rm -f "$DATA/server.pid"; sleep 1; }
 
 claude_bin() {
   for c in "$(command -v claude)" "$HOME/.local/bin/claude" "$HOME/.claude/local/claude"; do
@@ -17,24 +24,69 @@ claude_bin() {
   ls -d "$HOME/Library/Application Support/Claude/claude-code/"*/*/claude.app/Contents/MacOS/claude 2>/dev/null | sort -V | tail -1
 }
 
+write_plist() {
+  mkdir -p "$HOME/Library/LaunchAgents"
+  cat > "$PLIST" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key><array><string>$PY</string><string>$APP/server/app.py</string></array>
+  <key>WorkingDirectory</key><string>$APP</string>
+  <key>EnvironmentVariables</key><dict>
+    <key>PATH</key><string>$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ThrottleInterval</key><integer>20</integer>
+  <key>StandardOutPath</key><string>$DATA/logs/server.log</string>
+  <key>StandardErrorPath</key><string>$DATA/logs/server.log</string>
+</dict></plist>
+EOF
+}
+
 case "${1:-start}" in
   start)
-    if running; then echo "Agent-zee is already running: $URL"; else
+    if running; then echo "Agent-zee is already running: $URL"
+    elif autostart; then
+      loaded && launchctl kickstart "$DOMAIN/$LABEL" || launchctl bootstrap "$DOMAIN" "$PLIST"
+      wait_up && echo "Agent-zee started (auto-start on): $URL"
+    else
       nohup "$PY" "$APP/server/app.py" >> "$DATA/logs/server.log" 2>&1 &
-      for i in 1 2 3 4 5 6 7 8 9 10; do sleep 0.5; curl -s -o /dev/null "$URL/api/settings" && break; done
-      echo "Agent-zee started: $URL"
+      wait_up && echo "Agent-zee started: $URL"
     fi
     [ "$2" = "--no-open" ] || open "$URL" ;;
   stop)
-    if running; then kill "$(cat "$DATA/server.pid")" && rm -f "$DATA/server.pid" && echo "Agent-zee stopped."
-    else echo "Agent-zee is not running."; fi ;;
-  restart) "$0" stop; sleep 1; "$0" start --no-open ;;
-  status) if running; then echo "running (pid $(cat "$DATA/server.pid")): $URL"; else echo "stopped"; fi ;;
+    if loaded; then launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null; sleep 1; fi
+    if running; then kill_pid; fi
+    rm -f "$DATA/server.pid"
+    echo "Agent-zee stopped."
+    autostart && echo "(Auto-start is still on: it starts again at your next login.)" ;;
+  restart) "$0" stop >/dev/null; sleep 1; "$0" start --no-open ;;
+  status)
+    if running; then echo "running (pid $(cat "$DATA/server.pid")): $URL"; else echo "stopped"; fi
+    if autostart; then echo "auto-start: on (starts when you log in, restarts if it crashes)"; else echo "auto-start: off"; fi ;;
+  autostart)
+    case "$2" in
+      on)
+        loaded && launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null
+        kill_pid
+        write_plist
+        launchctl bootstrap "$DOMAIN" "$PLIST"
+        wait_up && echo "Auto-start is on. Agent-zee is running and will start by itself whenever you log in." ;;
+      off)
+        loaded && launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null
+        rm -f "$PLIST"
+        echo "Auto-start is off."
+        running || { nohup "$PY" "$APP/server/app.py" >> "$DATA/logs/server.log" 2>&1 & wait_up && echo "Agent-zee is still running for now: $URL"; } ;;
+      *) autostart && echo "auto-start: on" || echo "auto-start: off"; echo "usage: agentzee autostart on|off" ;;
+    esac ;;
   open) open "$URL" ;;
   update)
     echo "Updating dakie-agentzee…"; git -C "$APP" pull --ff-only
     ENGINE="$HOME/.claude/skills/dakie-clips"
     if [ -d "$ENGINE/.git" ]; then echo "Updating dakie-clips…"; git -C "$ENGINE" pull --ff-only; fi
+    autostart && write_plist
     "$0" restart ;;
   logs) tail -n 80 -f "$DATA/logs/server.log" ;;
   login)
@@ -43,5 +95,5 @@ case "${1:-start}" in
     echo "Signing in to Claude Code for the agents. If it asks, choose your Claude account (Pro/Max)."
     echo "When you see the Claude prompt, type /exit."
     "$B" ;;
-  *) echo "usage: agentzee start|stop|restart|status|open|logs|login|update" ;;
+  *) echo "usage: agentzee start|stop|restart|status|open|logs|login|update|autostart on|off" ;;
 esac
