@@ -274,7 +274,7 @@ async function openApproval(id) {
     body += `<div class="card"><b>Brief for Kodah</b><div class="md small">${md(p.prompt || '')}</div></div>`;
   }
   const hist = (a.history || []).map((h) => `<div class="small muted">${fmtDate(h.t)} · ${h.by === 'owner' ? 'You' : 'Dakie'}: ${esc(h.decision)} ${h.note ? '— ' + esc(h.note) : ''}</div>`).join('');
-  openModal(`<h2>${esc(a.title)}</h2><div class="small muted">${esc(a.label)} · from ${esc(nameOf(a.agent))} · ${fmtDate(a.created)} · decided by ${a.decider === 'dakie' ? 'Dakie (you can still decide)' : 'you'} ${!pend ? `· <span class="pill ${a.status === 'approved' ? 'green' : 'grey'}">${esc(a.status)}</span>` : ''}</div>
+  openModal(`<h2>${esc(a.title)}</h2><div class="small muted">${esc(a.label)} · from ${esc(nameOf(a.agent))} · ${fmtDate(a.created)} · decided by ${deciderText(a)} ${!pend ? `· <span class="pill ${a.status === 'approved' ? 'green' : 'grey'}">${esc(a.status)}</span>` : ''}</div>
     ${body}${hist}
     ${pend ? `<label class="f" style="margin-top:12px"><span>Note (optional)</span><input id="anote" placeholder="e.g. great picks / why you're rejecting"></label>` : ''}
     <div class="mfoot"><button class="btn" id="mclose">Close</button>${pend ? `<button class="btn red" id="mrej">Reject</button>${['final_clips', 'publish_meta'].includes(a.kind) ? '<button class="btn" id="mrev">Send back with changes</button>' : ''}<button class="btn gold" id="mok">Approve</button>` : ''}</div>`);
@@ -349,6 +349,15 @@ function claudeBanner() {
 window.__login = () => act(() => api('/api/claude/login', 'POST', {}), 'Terminal opened: sign in there, type /exit, then click “Check again” in Settings.');
 
 // ------------------------------------------------------------------ APPROVALS page
+const hhmm = (t) => new Intl.DateTimeFormat('en-US', { timeZone: PH, hour: '2-digit', minute: '2-digit' }).format(new Date(t * 1000));
+function deciderText(a) {
+  if (a.decider === 'timed') {
+    const left = Math.max(0, Math.round((a.takeover_at - Date.now() / 1000) / 60));
+    return `you first. <b>Dakie takes over at ${hhmm(a.takeover_at)}</b> (${left ? 'about ' + left + ' min left' : 'any second now'}) if you don't answer`;
+  }
+  if (a.decider === 'dakie') return a.taken_over ? 'Dakie (took over: no answer in time; you can still decide)' : 'Dakie (you can still decide)';
+  return 'you';
+}
 async function viewApprovals(el) {
   const all = await api('/api/approvals');
   const pend = all.filter((a) => a.status === 'pending'); const done = all.filter((a) => a.status !== 'pending').slice(0, 40);
@@ -358,7 +367,7 @@ async function viewApprovals(el) {
   $$('[data-review]', el).forEach((b) => b.addEventListener('click', () => openApproval(b.dataset.review)));
 }
 function apRow(a) {
-  const pill = a.status === 'pending' ? `<span class="pill red">${a.decider === 'dakie' ? 'Dakie reviewing' : 'needs you'}</span>` : `<span class="pill ${a.status === 'approved' ? 'green' : a.status === 'revise' ? 'gold' : 'grey'}">${esc(a.status)} by ${a.decided_by === 'owner' ? 'you' : 'Dakie'}</span>`;
+  const pill = a.status === 'pending' ? `<span class="pill red">${a.decider === 'dakie' ? 'Dakie reviewing' : a.decider === 'timed' ? 'needs you · Dakie at ' + hhmm(a.takeover_at) : 'needs you'}</span>` : `<span class="pill ${a.status === 'approved' ? 'green' : a.status === 'revise' ? 'gold' : 'grey'}">${esc(a.status)} by ${a.decided_by === 'owner' ? 'you' : 'Dakie'}</span>`;
   return `<div class="feed"><div class="it ${a.status === 'pending' ? 'need' : ''}"><img src="${esc(avatarOf(a.agent))}"><div class="bd"><div class="hd"><b>${esc(a.label)}</b><span>${fmtDate(a.created)}</span></div><div class="tx">${esc(a.title)} ${pill}</div>${a.note ? `<div class="small muted">“${esc(a.note)}”</div>` : ''}<div class="acts"><button class="btn sm ${a.status === 'pending' ? 'gold' : ''}" data-review="${a.id}">${a.status === 'pending' ? 'Review' : 'Open'}</button><span class="small muted mono">ID ${a.id}</span></div></div></div></div>`;
 }
 
@@ -554,7 +563,7 @@ async function viewReports(el) {
 async function viewSettings(el) {
   const s = S.st.settings; S.st.claude = await api('/api/claude/status'); const c = S.st.claude;
   const st = await api('/api/state'); const sec = st.secrets_set;
-  const gate = (k, label, note) => `<tr><td><b>${label}</b><div class="small muted">${note}</div></td><td><select data-gate="${k}"><option value="dakie" ${s.approvals[k] === 'dakie' ? 'selected' : ''}>Dakie decides</option><option value="owner" ${s.approvals[k] === 'owner' ? 'selected' : ''}>I decide</option></select></td></tr>`;
+  const gate = (k, label, note) => `<tr><td><b>${label}</b><div class="small muted">${note}</div></td><td><select data-gate="${k}"><option value="dakie" ${s.approvals[k] === 'dakie' ? 'selected' : ''}>Dakie decides</option><option value="owner" ${s.approvals[k] === 'owner' ? 'selected' : ''}>I decide</option><option value="timed" ${s.approvals[k] === 'timed' ? 'selected' : ''}>I decide, Dakie after ${s.takeover_min || 5} min</option></select></td></tr>`;
   el.innerHTML = `<h1>Settings</h1><p class="lead">Everything runs on this Mac at http://localhost:4747.</p>
   <div class="grid2"><div>
     <div class="card"><h3>🤖 Claude engine</h3>
@@ -574,11 +583,12 @@ async function viewSettings(el) {
   </div><div>
     <div class="card"><h3>✅ Who approves what</h3><table class="t">
       ${gate('research_plan', "Lukie's daily stream plan", 'Rule check: views, length, not used before')}
-      ${gate('top10', 'Top 10 of 20 moments', 'Dakie picks with AI')}
+      ${gate('top10', 'Top 10 of 20 moments', 'Dakie picks with AI (or takes over if you run out of time)')}
       ${gate('final_clips', 'Finished clips', 'Dakie checks frames with AI; can send back to Edith')}
       ${gate('publish_meta', 'Titles, captions, hashtags, SEO', 'Dakie reviews with AI; can send back to Poseo')}
       ${gate('publish_run', 'Publishing to your accounts', 'Recommended: you. TikTok needs your account set to Private first.')}
       ${gate('cleanup', 'Moving files to the Trash', 'Dakie verifies the publish logs first')}
+      <tr><td><b>Dakie takes over after</b><div class="small muted">For gates set to “I decide, Dakie after N min”. If you don't answer in time, Dakie reviews and decides. Your answer wins if you reply first.</div></td><td><input type="number" min="1" max="1440" data-k="takeover_min" data-num value="${s.takeover_min || 5}" style="width:80px"> <span class="small muted">minutes</span></td></tr>
       <tr><td><b>System changes (Kodah)</b><div class="small muted">Always you</div></td><td><span class="pill gold">I decide</span></td></tr>
       <tr><td><b>RED rights</b><div class="small muted">Always you</div></td><td><span class="pill gold">I decide</span></td></tr></table></div>
     <div class="card"><h3>📱 Reports & approvals on your phone</h3>
@@ -597,7 +607,7 @@ async function viewSettings(el) {
   </div></div>`;
   api('/api/publish/status').then((r) => { const p = $('#pubst'); if (p) p.textContent = r.text; });
   const save = (patch) => act(() => api('/api/settings', 'POST', patch), 'Saved').then((ns) => { S.st.settings = ns; });
-  $$('[data-k]', el).forEach((i) => i.addEventListener('change', () => { const v = i.type === 'checkbox' ? i.checked : i.hasAttribute('data-num') ? Number(i.value) : i.value; save({ [i.dataset.k]: v }); }));
+  $$('[data-k]', el).forEach((i) => i.addEventListener('change', () => { const v = i.type === 'checkbox' ? i.checked : i.hasAttribute('data-num') ? Number(i.value) : i.value; save({ [i.dataset.k]: v }).then(() => { if (i.dataset.k === 'takeover_min') viewSettings(el); }); }));
   $$('[data-gate]', el).forEach((i) => i.addEventListener('change', () => save({ approvals: { [i.dataset.gate]: i.value } })));
   $$('[data-n]', el).forEach((i) => i.addEventListener('change', () => save({ notify: { [i.dataset.n]: i.checked } })));
   $('#s-chk').onclick = async () => { S.st.claude = await api('/api/claude/status?force=1'); viewSettings(el); };

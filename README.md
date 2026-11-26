@@ -27,6 +27,10 @@ Two repos, one workflow:
 
 Same workflow in both: **research → rights → top 20 → pick 10 → edit → review → SEO → publish → clean up.**
 In dakie-clips you are the approver in chat; in Agent-zee, Dakie approves the steps you hand him and asks you for the rest.
+Each gate (Settings → Who approves what) is **Dakie decides**, **I decide**, or **I decide, Dakie after N min**
+(default for the Top 10 step, N = 5, adjustable): you get the alert first, and if you don't answer in time
+Dakie reviews and decides himself. Whoever answers first wins; the timer is saved, so it survives a restart.
+Test: `python3 tests/test_takeover.py`.
 
 ## The team
 

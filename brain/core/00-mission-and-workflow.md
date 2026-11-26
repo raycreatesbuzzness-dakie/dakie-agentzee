@@ -32,7 +32,8 @@ The owner is the human who runs this system. The owner can override any decision
 3. **Scan (Edith).** `dakie scan` + `dakie candidates`: chat spikes, loudness, transcript.
 4. **Top 20 (Edith).** Read candidates and transcript, pick 20 non-overlapping moments that work
    alone (hook in 3 s, payoff before the end). Save `analysis/top20.json`.
-   → **Dakie picks the top 10** (funniest, most entertaining, most engaging, most viral).
+   → **The owner picks the top 10 first; if no answer in 5 min (Settings), Dakie takes over and picks**
+   (funniest, most entertaining, most engaging, most viral). The owner's answer wins if it comes first.
 5. **Edit (Edith).** `dakie prepare` ×10, check the layout (webcam top, gameplay bottom, press bottom-right;
    fallbacks: no webcam → press top; camera only → press top + camera bottom), write each `plan.json`,
    `dakie render` ×10. → **Dakie reviews the finished clips** (frames + plan). Revisions go back to Edith.

@@ -107,14 +107,15 @@ DEFAULT_SETTINGS = {
     "allow_yellow_rights": True,
     "max_revisions": 2,
     "weekly_insights": True,           # Lukie studies viral Shorts weekly (small Claude cost)
-    "approvals": {                     # who decides each gate: "dakie" (AI) or "owner" (you)
-        "research_plan": "dakie",
-        "top10": "dakie",
+    "approvals": {                     # who decides each gate: "dakie" (AI), "owner" (you), or
+        "research_plan": "dakie",      # "timed" (you first; Dakie takes over after takeover_min)
+        "top10": "timed",
         "final_clips": "dakie",
         "publish_meta": "dakie",
         "publish_run": "owner",
         "cleanup": "dakie",
     },
+    "takeover_min": 5,                 # "timed" gates: minutes you get before Dakie decides
     "models": {"dakie": "sonnet", "lukie": "sonnet", "edith": "opus", "poseo": "sonnet",
                "kodah": "opus", "jannet": "haiku"},
     "claude_bin": "",                  # auto-detect when empty

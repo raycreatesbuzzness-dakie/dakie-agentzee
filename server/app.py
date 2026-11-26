@@ -397,12 +397,28 @@ def _open_login_terminal():
                       "-e", 'tell application "Terminal" to activate'])
 
 
+def _stop_children():
+    """Stop the running dakie command and Claude runs, so a restart never leaves a duplicate scan behind.
+    The interrupted stage simply runs again on the next start (stages are idempotent)."""
+    pipeline._kill_current()
+    for key in list(agents.RUNNING):
+        agents.stop_run(key)
+
+
 def _restart():
     time.sleep(0.8)
+    _stop_children()
     os.execv(sys.executable, [sys.executable, *sys.argv])
 
 
+def _on_term(signum, frame):
+    _stop_children()
+    os._exit(0)
+
+
 def main():
+    import signal
+    signal.signal(signal.SIGTERM, _on_term)
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
     srv.daemon_threads = True
     (DATA / "server.pid").write_text(str(os.getpid()))
@@ -416,6 +432,7 @@ def main():
             if a and a["status"] != "pending":
                 approvals.HANDLERS[a["kind"]](a)
     notify.start(approvals.decide, scheduler.status_text)
+    approvals.start()                              # "I decide, Dakie after N min" timers (survive restarts)
     pipeline.start()
     scheduler.start()
     activity("dakie", "Agent-zee is open. Good to see you, boss! 👋")
