@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dakie Agent-zee</title>
+<link rel="icon" href="/assets/agents/dakie.png">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo"><i></i></span><b>Dakie</b><em>Agent-zee</em></div>
+  <div class="clock mono" id="clock">--:--:--</div>
+  <div class="seg" id="mode3d"><button data-m="3d" class="on">3D</button><button data-m="2d">2D</button></div>
+  <button class="shift" id="shift" title="Day/Night shift follows Philippine time. Click to preview.">☀️ Day shift</button>
+  <div class="grow"></div>
+  <button class="tb" data-go="kodah"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/></svg>Chats<span class="badge gold" id="b-chats"></span></button>
+  <button class="tb" data-go="approvals"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 20h4"/></svg>Approvals<span class="badge red" id="b-appr"></span></button>
+  <button class="tb" data-go="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Settings</button>
+  <div class="me" title="You (the owner)">YOU</div>
+</header>
+<div class="shell">
+  <nav class="rail" id="rail">
+    <a data-go="office" title="Office"><svg viewBox="0 0 24 24"><path d="M4 21V5l8-3 8 3v16M9 21v-5h6v5M8 8h2M14 8h2M8 12h2M14 12h2"/></svg><span>Office</span></a>
+    <a data-go="workflow" title="Workflow"><svg viewBox="0 0 24 24"><path d="M4 6h6v4H4zM14 14h6v4h-6zM10 8h4v8"/></svg><span>Workflow</span></a>
+    <a data-go="approvals" title="Approvals"><svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-4M5 4h14v16H5z"/></svg><span>Approvals</span></a>
+    <a data-go="agents" title="Agents"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M15 14.5c3 0 6 2 6 5.5"/></svg><span>Agents</span></a>
+    <a data-go="brain" title="BRAIN"><svg viewBox="0 0 24 24"><path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 3 3h0V4zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-3 3V4z"/></svg><span>BRAIN</span></a>
+    <a data-go="kodah" title="Kodah"><svg viewBox="0 0 24 24"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13 5l-2 14"/></svg><span>Kodah</span></a>
+    <a data-go="reports" title="Reports"><svg viewBox="0 0 24 24"><path d="M5 20V10M10 20V4M15 20v-7M20 20v-4"/></svg><span>Reports</span></a>
+    <a data-go="settings" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg><span>Settings</span></a>
+  </nav>
+  <main id="main"></main>
+</div>
+<div id="modal" class="modal hidden"><div class="mbox" id="mbox"></div></div>
+<div id="toast" class="toast hidden"></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

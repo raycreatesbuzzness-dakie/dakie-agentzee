@@ -1,0 +1,41 @@
+#!/bin/sh
+# agentzee: start / stop the Dakie Agent-zee local system (http://localhost:4747)
+APP="$(cd "$(dirname "$(realpath "$0")")/.." && pwd)"
+DATA="$HOME/DakieClips/agentzee"
+PY="$HOME/.dakie_clips/venv/bin/python"
+PORT="${AGENTZEE_PORT:-4747}"
+URL="http://localhost:$PORT"
+mkdir -p "$DATA/logs"
+
+running() { [ -f "$DATA/server.pid" ] && kill -0 "$(cat "$DATA/server.pid")" 2>/dev/null; }
+
+claude_bin() {
+  for c in "$(command -v claude)" "$HOME/.local/bin/claude" "$HOME/.claude/local/claude"; do
+    [ -n "$c" ] && [ -x "$c" ] && { echo "$c"; return; }
+  done
+  ls -d "$HOME/Library/Application Support/Claude/claude-code/"*/*/claude.app/Contents/MacOS/claude 2>/dev/null | sort -V | tail -1
+}
+
+case "${1:-start}" in
+  start)
+    if running; then echo "Agent-zee is already running: $URL"; else
+      nohup "$PY" "$APP/server/app.py" >> "$DATA/logs/server.log" 2>&1 &
+      for i in 1 2 3 4 5 6 7 8 9 10; do sleep 0.5; curl -s -o /dev/null "$URL/api/settings" && break; done
+      echo "Agent-zee started: $URL"
+    fi
+    [ "$2" = "--no-open" ] || open "$URL" ;;
+  stop)
+    if running; then kill "$(cat "$DATA/server.pid")" && rm -f "$DATA/server.pid" && echo "Agent-zee stopped."
+    else echo "Agent-zee is not running."; fi ;;
+  restart) "$0" stop; sleep 1; "$0" start --no-open ;;
+  status) if running; then echo "running (pid $(cat "$DATA/server.pid")): $URL"; else echo "stopped"; fi ;;
+  open) open "$URL" ;;
+  logs) tail -n 80 -f "$DATA/logs/server.log" ;;
+  login)
+    B="$(claude_bin)"
+    [ -z "$B" ] && { echo "Claude Code not found. Install it: curl -fsSL https://claude.ai/install.sh | bash"; exit 1; }
+    echo "Signing in to Claude Code for the agents. If it asks, choose your Claude account (Pro/Max)."
+    echo "When you see the Claude prompt, type /exit."
+    "$B" ;;
+  *) echo "usage: agentzee start|stop|restart|status|open|logs|login" ;;
+esac
