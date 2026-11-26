@@ -260,7 +260,7 @@ def st_top20(j):
         set_status("edith", "working", "Finding the 20 best moments")
         update(j["id"], progress="Edith is reading the transcript")
         prompt = (f"Project folder: {proj}\nStream: {j['title']} by {j['channel']} ({j['url']})\n\n"
-                  "Do Phase 2, steps 2–5, of ~/.claude/skills/dakie-clips/SKILL.md for this project. The scan and "
+                  f"Do Phase 2, steps 2–5, of {SKILL}/SKILL.md for this project. The scan and "
                   "`dakie candidates` are already done: read analysis/candidates.md in full, skim the transcript in "
                   f"~1 h chunks with `dakie text {proj} <from> <to> --compact 60`, read promising windows closely, and "
                   "pick the TOP 20 non-overlapping moments of the whole stream (20–30 s each, hook in the first 3 s, "
@@ -315,7 +315,7 @@ def st_edit(j):
             rev = "\n\nDAKIE'S REVISION NOTES (fix exactly these, then save the plan/facecam changes):\n" + \
                   "\n".join(f"- clip {k}: {v}" for k, v in notes.items())
         prompt = (f"Project folder: {proj}\nClips to plan:\n{lines}\n\n"
-                  "Do Phase 3, steps 2–4, of ~/.claude/skills/dakie-clips/SKILL.md for these clips: look at "
+                  f"Do Phase 3, steps 2–4, of {SKILL}/SKILL.md for these clips: look at "
                   "clips/clip_NN/timeline.jpg (frames across source.mp4) and prep.json, fix facecam.json when the box "
                   "doesn't cover the whole webcam overlay (or set mode fullcam/none), run `dakie layout` when a cam_off is "
                   "needed, read `dakie words`, and write clips/clip_NN/plan.json following references/editing.md. Run "
@@ -375,7 +375,7 @@ def st_meta(j):
         if notes:
             rev = "\n\nDAKIE'S REVISION NOTES:\n" + "\n".join(f"- clip {k}: {v}" for k, v in notes.items())
         prompt = (f"Project folder: {proj}\nClips: {', '.join(map(str, todo))}\n\n"
-                  "Do Phase 4, steps 1–2, of ~/.claude/skills/dakie-clips/SKILL.md for these clips: write "
+                  f"Do Phase 4, steps 1–2, of {SKILL}/SKILL.md for these clips: write "
                   "clips/clip_NN/meta.json in the house style of references/seo.md (research search phrases with "
                   "`dakie keywords`), then `dakie package <project> <n>` and fix every 🟡/🔴 metadata warning until it "
                   "packages cleanly. Hashtags must be specific to each clip and unique across clips. Use the latest "

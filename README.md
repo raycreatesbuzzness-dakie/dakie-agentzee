@@ -42,11 +42,13 @@ In dakie-clips you are the approver in chat; in Agent-zee, Dakie approves the st
 ## Install (macOS)
 
 ```bash
-git clone https://github.com/raycreatesbuzzness-dakie/dakie-agentzee ~/.claude/skills/dakie-agentzee
-~/.claude/skills/dakie-agentzee/install.sh
+git clone https://github.com/raycreatesbuzzness-dakie/dakie-agentzee ~/Dakie/dakie-agentzee
+~/Dakie/dakie-agentzee/install.sh
 ```
 
-The installer also installs **dakie-clips** (the engine) if it isn't there yet, then adds the `agentzee` command.
+The installer also installs **dakie-clips** (the engine) into `~/Dakie/dakie-clips` if it isn't there yet, links
+both into `~/.claude/skills/` so Claude Code loads them as skills, and adds the `agentzee` command.
+Keep the real folders outside `~/.claude`: Claude Code protects that folder, so Kodah couldn't edit code there.
 Then sign the agents' Claude engine in once and start:
 
 ```bash

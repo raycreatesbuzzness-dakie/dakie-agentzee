@@ -130,7 +130,7 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(end - start + 1))
-        self.send_header("Cache-Control", "max-age=3600" if cache else "no-cache")
+        self.send_header("Cache-Control", "max-age=3600" if cache else "no-store")
         self.end_headers()
         with open(path, "rb") as f:
             f.seek(start)

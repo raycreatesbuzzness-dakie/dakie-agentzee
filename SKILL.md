@@ -5,8 +5,8 @@ description: Dakie Agent-zee, the local AI team (Dakie, Lukie, Edith, Poseo, Kod
 
 # Dakie Agent-zee
 
-Agent-zee (this repo, `~/.claude/skills/dakie-agentzee`) drives the **dakie-clips** engine
-(`~/.claude/skills/dakie-clips`). Both follow the same workflow; read `README.md` for the map.
+Agent-zee (this repo, `~/Dakie/dakie-agentzee`) drives the **dakie-clips** engine
+(`~/Dakie/dakie-clips`). Both follow the same workflow; read `README.md` for the map.
 
 - Start/stop: `agentzee start|stop|restart|status|logs`; update both repos: `agentzee update`.
 - The agents need the Claude engine signed in once: the user runs `agentzee login` in Terminal.

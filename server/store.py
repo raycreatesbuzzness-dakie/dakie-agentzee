@@ -17,7 +17,7 @@ HOME = Path.home()
 DAKIE = HOME / "DakieClips"
 PROJECTS = DAKIE / "projects"
 DATA = DAKIE / "agentzee"
-SKILL = HOME / ".claude" / "skills" / "dakie-clips"
+SKILL = (HOME / ".claude" / "skills" / "dakie-clips").resolve()   # real folder (~/Dakie/dakie-clips), not the ~/.claude link
 APP = Path(__file__).resolve().parent.parent          # .../agentzee
 CHARS = DAKIE / "Ai Agents"
 PH = timezone(timedelta(hours=8))                      # Philippine time, no DST

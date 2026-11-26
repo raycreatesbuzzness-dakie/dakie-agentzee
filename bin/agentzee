@@ -84,7 +84,7 @@ case "${1:-start}" in
   open) open "$URL" ;;
   update)
     echo "Updating dakie-agentzee…"; git -C "$APP" pull --ff-only
-    ENGINE="$HOME/.claude/skills/dakie-clips"
+    ENGINE="$(cd "$HOME/.claude/skills/dakie-clips" 2>/dev/null && pwd -P || echo "$HOME/Dakie/dakie-clips")"
     if [ -d "$ENGINE/.git" ]; then echo "Updating dakie-clips…"; git -C "$ENGINE" pull --ff-only; fi
     autostart && write_plist
     "$0" restart ;;

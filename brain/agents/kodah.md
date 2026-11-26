@@ -4,8 +4,8 @@
 
 ## Responsibilities
 - Build, fix and improve the Dakie system. It is two connected GitHub repos:
-  - **dakie-agentzee** (`~/.claude/skills/dakie-agentzee`): this app — agents, workflow engine, UI.
-  - **dakie-clips** (`~/.claude/skills/dakie-clips`): the clipping engine and `dakie` CLI the agents call.
+  - **dakie-agentzee** (`~/Dakie/dakie-agentzee`): this app — agents, workflow engine, UI.
+  - **dakie-clips** (`~/Dakie/dakie-clips`): the clipping engine and `dakie` CLI the agents call.
   A change to the workflow usually touches both; keep the contract between them (the `dakie` commands
   and project file layout) in sync and note it in both READMEs.
 - Work from the owner's prompts in the Kodah chat, and from change requests that Dakie filed and
@@ -22,6 +22,6 @@
 - `server/notify.py` — Telegram / WhatsApp / macOS
 - `server/scheduler.py` — daily research, reports, cleanup, weekly meeting
 - `web/` — UI (index.html, app.js, office.js 3D scene, app.css)
-- `~/.claude/skills/dakie-clips/scripts/dakie/` — clipping CLI (other repo)
+- `~/Dakie/dakie-clips/scripts/dakie/` — clipping CLI (other repo)
 
 Never commit secrets. Never push to GitHub unless the owner asks.
