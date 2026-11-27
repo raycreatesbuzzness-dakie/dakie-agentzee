@@ -202,6 +202,8 @@ class H(BaseHTTPRequestHandler):
             return {"log": f.read_text()[-int(q.get("tail", 20000)):] if f.exists() else ""}
         if p == "/api/research/latest":
             return research.latest_plan() or {}
+        if p == "/api/research/history":
+            return research.history()
         if p == "/api/cleanup":
             return pipeline.cleanup_candidates()
         if p == "/api/kodah/sessions":
@@ -220,6 +222,10 @@ class H(BaseHTTPRequestHandler):
             return agents.claude_status(force=bool(q.get("force")))
         if p == "/api/publish/status":
             return {"text": publish_status()}
+        if p == "/api/edith":
+            return pipeline.edith_progress()
+        if p == "/api/poseo":
+            return pipeline.poseo_progress()
         if p == "/api/projects":
             out = []
             for d in sorted(PROJECTS.iterdir(), reverse=True):
@@ -400,7 +406,7 @@ def _open_login_terminal():
 def _stop_children():
     """Stop the running dakie command and Claude runs, so a restart never leaves a duplicate scan behind.
     The interrupted stage simply runs again on the next start (stages are idempotent)."""
-    pipeline._kill_current()
+    pipeline.shutdown()
     for key in list(agents.RUNNING):
         agents.stop_run(key)
 

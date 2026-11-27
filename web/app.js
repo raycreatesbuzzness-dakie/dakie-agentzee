@@ -1,5 +1,6 @@
 // Dakie Agent-zee UI
 import { Office, FLOORS } from './office.js';
+import { Brain3D } from './brain3d.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -61,8 +62,12 @@ async function boot() {
   $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
   setInterval(tickClock, 1000); tickClock();
+  applyTheme(phShift()); setInterval(() => { if (!S.office || S.office.dayMode === 'auto') applyTheme(phShift()); }, 60_000);
   connect(); route(); badges();
 }
+// UI theme follows the shift: day = golden yellow + white, night = golden yellow + black (PH time, 6:00–18:00 is day)
+function phShift() { const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', hour: 'numeric', hour12: false }).format(new Date())) % 24; return h < 6 || h >= 18 ? 'night' : 'day'; }
+function applyTheme(s) { document.body.classList.toggle('day', s === 'day'); }
 function tickClock() {
   $('#clock').textContent = new Intl.DateTimeFormat('en-US', { timeZone: PH, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }).format(new Date()) + ' PH';
 }
@@ -80,7 +85,7 @@ function onEvent({ type, data }) {
   else if (type === 'status') { const a = agentById(data.id); if (a) a.live = data; S.office?.setStatus(data.id, data); soon(renderSides); }
   else if (type === 'say') { S.office?.say(data.id, data.text); if (/Approved/.test(data.text)) S.office?.wave(data.id); }
   else if (type === 'approvals' || type === 'approval') { refreshApprovals(); }
-  else if (type === 'job') { const i = st.jobs.findIndex((j) => j.id === data.id); if (i >= 0) st.jobs[i] = data; else st.jobs.push(data); if (S.view === 'workflow') soon(render); }
+  else if (type === 'job') { const i = st.jobs.findIndex((j) => j.id === data.id); if (i >= 0) st.jobs[i] = data; else st.jobs.push(data); if (S.view === 'workflow' || S.view === 'edith' || S.view === 'poseo') soon(render, 1500); }
   else if (type === 'agents') { st.agents = data.map((a) => ({ ...a, live: agentById(a.id)?.live || a.live })); S.office?.sync(st.agents); soon(renderSides); if (S.view === 'agents') soon(render); }
   else if (type === 'stats') { st.stats = data; refreshSummary(); }
   else if (type === 'settings') { st.settings = data; }
@@ -100,7 +105,7 @@ function badges() {
 function route() {
   const v = (location.hash.replace(/^#\/?/, '') || 'office').split('/');
   S.view = v[0]; S.arg = v[1];
-  $$('.rail a').forEach((a) => a.classList.toggle('on', a.dataset.go === S.view));
+  $$('.rail a').forEach((a) => a.classList.toggle('on', a.dataset.go === (S.view === 'research' ? 'workflow' : S.view)));
   render();
 }
 function render() {
@@ -110,7 +115,7 @@ function render() {
   let page = $('#v-page'); if (!page) { page = document.createElement('div'); page.id = 'v-page'; page.className = 'page'; main.appendChild(page); }
   office.classList.toggle('hidden', S.view !== 'office'); page.classList.toggle('hidden', S.view === 'office');
   page.className = S.view === 'brain' ? 'brain' : S.view === 'kodah' ? 'kodah' : 'page';
-  const V = { office: () => { renderSides(); S.office?.resize(); }, workflow: viewWorkflow, approvals: viewApprovals, agents: viewAgents, brain: viewBrain, kodah: viewKodah, reports: viewReports, settings: viewSettings };
+  const V = { office: () => { renderSides(); S.office?.resize(); }, workflow: viewWorkflow, research: viewResearch, approvals: viewApprovals, agents: viewAgents, brain: viewBrain, kodah: viewKodah, edith: viewEdith, poseo: viewPoseo, reports: viewReports, settings: viewSettings };
   (V[S.view] || V.office)(page);
 }
 
@@ -141,7 +146,7 @@ function buildOffice(root) {
     onPick: (id) => { S.sel = id; S.featured = id; renderSides(); },
     onZoom: (z) => { $('#zoomv').textContent = Math.round(z * 100) + '%'; },
     onFrame: () => renderCounters(),
-    onShift: (s) => { const o = S.office; $('#shift').textContent = (s === 'night' ? '🌙 Night shift' : '☀️ Day shift') + (o && o.dayMode !== 'auto' ? ' (preview)' : ''); sc.classList.toggle('night', s === 'night'); },
+    onShift: (s) => { const o = S.office; $('#shift').textContent = (s === 'night' ? '🌙 Night shift' : '☀️ Day shift') + (o && o.dayMode !== 'auto' ? ' (preview)' : ''); sc.classList.toggle('night', s === 'night'); applyTheme(s); },
   });
   S.office.sync(S.st.agents);
   $('#tools').addEventListener('click', (e) => {
@@ -308,7 +313,7 @@ async function viewWorkflow(el) {
     <div class="tile"><b>${active.length}</b><span>streams in the queue · autopilot ${st.settings.autopilot ? 'ON' : 'OFF'} (research ${st.settings.research_time} PH)</span></div>
   </div><br>
   <div class="grid2">
-    <div class="card"><h3>🔎 Lukie's stream plan<span class="grow"></span><button class="btn sm gold" id="runr">Run research now</button></h3>
+    <div class="card"><h3>🔎 Lukie's stream plan<span class="grow"></span><a class="btn sm" href="#/research">📚 All research</a> <button class="btn sm gold" id="runr">Run research now</button></h3>
       ${S.research?.picks ? `<div class="small muted">${esc(S.research.day)} · range ${M(S.research.range[0])}–${M(S.research.range[1])} views</div><table class="t">${S.research.picks.map((p) => `<tr><td><b>${esc(p.channel)}</b><div class="small muted">${esc(p.title)}</div></td><td class="mono">${M(p.views)}</td><td><a href="${esc(p.url)}" target="_blank">open</a></td></tr>`).join('')}</table>` : '<div class="empty">No research yet today.</div>'}
       <div class="row" style="margin-top:12px"><input id="addurl" placeholder="Paste a stream link (YouTube, Twitch, Kick…)"><button class="btn gold" id="addb" style="flex:none">Add to queue</button></div>
       <div class="small muted" style="margin-top:6px">Links you add yourself skip Dakie's plan approval.</div></div>
@@ -328,6 +333,46 @@ async function viewWorkflow(el) {
     await act(() => api(`/api/jobs/${id}/${a}`, 'POST', {}));
   }));
   bindApprovalButtons(el);
+}
+// ------------------------------------------------------------------ RESEARCH HISTORY (all of Lukie's finds)
+const RF = { day: '', show: 'all', plat: '', cr: '', q: '' };
+async function viewResearch(el) {
+  el.innerHTML = '<h1>Lukie\'s research</h1><div class="muted">Loading…</div>';
+  const rows = await api('/api/research/history');
+  if (S.view !== 'research') return;
+  const days = [...new Set(rows.map((r) => r.day).filter(Boolean))].sort().reverse();
+  const plats = [...new Set(rows.map((r) => r.platform))].sort();
+  const hrs = (s) => s ? (s / 3600).toFixed(1) + ' h' : '–';
+  const statPill = { clipped: 'blue', 'in progress': 'green', 'waiting approval': 'gold', proposed: 'gold', stuck: 'red', skipped: 'grey', cancelled: 'grey', paused: 'grey', found: 'grey' };
+  const crPill = { strong: ['red', '🔴 Strong risk'], normal: ['gold', '🟡 Normal'], clear: ['green', '🟢 Clear'], unchecked: ['grey', 'Not checked'] };
+  const draw = () => {
+    const q = RF.q.toLowerCase();
+    const list = rows.filter((r) => (!RF.day || r.day === RF.day) && (!RF.plat || r.platform === RF.plat) && (!RF.cr || r.copyright.level === RF.cr)
+      && (RF.show === 'all' || (RF.show === 'picks' ? r.picked : RF.show === 'used' ? r.job_id : r.status === 'skipped'))
+      && (!q || `${r.title} ${r.channel}`.toLowerCase().includes(q)));
+    $('#rh-n').textContent = `${list.length} of ${rows.length} streams`;
+    $('#rh-body').innerHTML = list.map((r) => { const [cc, cl] = crPill[r.copyright.level] || crPill.unchecked;
+      return `<tr><td class="mono small">${esc(r.day || '')}</td>
+        <td><b>${esc(r.channel)}</b>${r.picked ? ' <span class="pill gold">pick</span>' : ''}${r.source === 'owner' ? ' <span class="pill blue">added by you</span>' : ''}<div class="small muted">${esc(r.title)}</div></td>
+        <td>${esc(r.platform)}</td><td class="mono">${M(r.views)}</td><td class="mono">${hrs(r.duration)}</td>
+        <td class="small">${esc(r.language)}</td>
+        <td><span class="pill ${cc}" title="${esc((r.copyright.source ? r.copyright.source + ': ' : '') + r.copyright.why)}">${cl}</span></td>
+        <td><span class="pill ${statPill[r.status] || 'grey'}">${esc(r.status)}</span>${r.excluded ? `<div class="small muted">${esc(r.excluded)}</div>` : r.stage && r.status !== 'clipped' ? `<div class="small muted">${esc(S.st.stage_labels[r.stage] || r.stage)}</div>` : ''}</td>
+        <td><a href="${esc(r.url)}" target="_blank" rel="noopener">open</a></td></tr>`; }).join('') || '<tr><td colspan="9"><div class="empty">Nothing matches these filters.</div></td></tr>';
+  };
+  const opt = (v, l, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`;
+  el.innerHTML = `<h1>Lukie's research</h1><p class="lead"><a href="#/workflow">← Workflow</a> · Every stream Lukie found, past and present, plus links you added yourself. Hover a copyright label to see why.</p>
+  <div class="card"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">
+    <select id="rh-day">${opt('', 'All days', RF.day)}${days.map((d) => opt(d, d, RF.day)).join('')}</select>
+    <select id="rh-show">${opt('all', 'Everything found', RF.show)}${opt('picks', 'Daily picks only', RF.show)}${opt('used', 'Sent to Edith', RF.show)}${opt('skipped', 'Skipped', RF.show)}</select>
+    <select id="rh-plat">${opt('', 'All platforms', RF.plat)}${plats.map((p) => opt(p, p, RF.plat)).join('')}</select>
+    <select id="rh-cr">${opt('', 'Any copyright', RF.cr)}${opt('strong', '🔴 Strong risk', RF.cr)}${opt('normal', '🟡 Normal', RF.cr)}${opt('clear', '🟢 Clear', RF.cr)}${opt('unchecked', 'Not checked', RF.cr)}</select>
+    <input id="rh-q" placeholder="Search streamer or title" value="${esc(RF.q)}" style="flex:1;min-width:180px">
+    <span class="small muted" id="rh-n"></span></div>
+  <div style="overflow-x:auto;margin-top:10px"><table class="t"><thead><tr><th>Day</th><th>Stream</th><th>Platform</th><th>Views</th><th>Length</th><th>Language</th><th>Copyright</th><th>Status</th><th></th></tr></thead><tbody id="rh-body"></tbody></table></div></div>`;
+  [['#rh-day', 'day'], ['#rh-show', 'show'], ['#rh-plat', 'plat'], ['#rh-cr', 'cr']].forEach(([s, k]) => { $(s).onchange = (e) => { RF[k] = e.target.value; draw(); }; });
+  $('#rh-q').oninput = (e) => { RF.q = e.target.value; draw(); };
+  draw();
 }
 function jobCard(j) {
   const stages = S.st.stages.filter((s) => s !== 'queued');
@@ -375,9 +420,18 @@ function apRow(a) {
 function viewAgents(el) {
   if (S.arg) return viewProfile(el, S.arg);
   el.innerHTML = `<h1>Agents</h1><p class="lead">Your team. Every agent shares the same BRAIN and follows the Dakie Clips workflow. Double-click an agent in the office to open their profile.</p>
-    <div class="agrid">${S.st.agents.map((a) => `<div class="abig" data-id="${a.id}">${a.avatar ? `<img src="${esc(a.avatar)}">` : `<div style="height:140px;display:grid;place-items:center;font-size:52px">🤖</div>`}<b>${esc(a.nickname || a.name)}</b><span class="badge2" style="background:${esc(a.badge)}">${esc(a.role)}</span><div class="small muted" style="margin-top:8px">${esc(a.personality)}</div><div class="small" style="margin-top:4px">${esc(a.live?.task || '')}</div></div>`).join('')}
+    <div class="agrid">${S.st.agents.map((a) => `<div class="abig" data-id="${a.id}">${a.avatar ? `<img src="${esc(a.avatar)}" data-still="${esc(a.avatar)}" data-wave="${esc(a.wave || '')}">` : `<div style="height:140px;display:grid;place-items:center;font-size:52px">🤖</div>`}<b>${esc(a.nickname || a.name)}</b><span class="badge2" style="background:${esc(a.badge)}">${esc(a.role)}</span><div class="small muted" style="margin-top:8px">${esc(a.personality)}</div><div class="small" style="margin-top:4px">${esc(a.live?.task || '')}</div></div>`).join('')}
     <div class="abig add" id="addag"><div><big>+</big>Add a new agent</div></div></div>`;
-  $$('.abig[data-id]', el).forEach((c) => c.addEventListener('click', () => { location.hash = '#/agents/' + c.dataset.id; }));
+  $$('.abig[data-id]', el).forEach((c) => {
+    c.addEventListener('click', () => { location.hash = '#/agents/' + c.dataset.id; });
+    // Hover: play the agent's waving GIF; back to the still picture on leave.
+    const img = c.querySelector('img[data-wave]');
+    if (!img || !img.dataset.wave) return;
+    new Image().src = img.dataset.wave; // preload so the wave starts instantly
+    img.onerror = () => { img.onerror = null; img.dataset.wave = ''; img.src = img.dataset.still; };
+    c.addEventListener('mouseenter', () => { if (img.dataset.wave) img.src = img.dataset.wave; });
+    c.addEventListener('mouseleave', () => { img.src = img.dataset.still; });
+  });
   $('#addag').onclick = addAgentModal;
 }
 const readFile = (f, asData) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; asData ? r.readAsDataURL(f) : r.readAsText(f); });
@@ -444,6 +498,10 @@ async function viewProfile(el, id) {
 }
 
 // ------------------------------------------------------------------ BRAIN
+function brain3d() {
+  if (!S.brain3d) S.brain3d = new Brain3D({ onPick: (id) => { S.brainSel = id; if (S.view === 'brain') viewBrain($('#v-page')); } });
+  return S.brain3d;
+}
 async function loadBrain() { S.brainDocs = await api('/api/brain'); if (S.view === 'brain') viewBrain($('#v-page')); }
 async function viewBrain(el) {
   if (!S.brainDocs.length) { S.brainDocs = await api('/api/brain'); }
@@ -453,8 +511,14 @@ async function viewBrain(el) {
     <button class="btn gold" id="br-add" style="width:100%;justify-content:center">+ Add skills & knowledge (.md)</button>
     <p class="small muted">Everything every agent knows. Core workflow and playbooks load into every agent run; uploads go to everyone or to chosen agents.</p>
     ${Object.entries(groups).map(([g, ds]) => `<div class="bgroup">${esc(g)}</div>${ds.map((d) => `<div class="bitem ${sel && d.id === sel.id ? 'on' : ''}" data-id="${esc(d.id)}"><span>${esc(d.title)}</span><small>${d.agents.includes('all') ? 'all' : d.agents.map((x) => x.toUpperCase()).join(', ')}</small></div>`).join('')}`).join('')}
-  </div><div class="doc" id="br-doc"></div>`;
+  </div><div class="bright"><div class="bhero" id="br-hero">
+      <div class="bhud"><b><i class="dot"></i>BRAIN ONLINE · 24/7</b><span>${S.brainDocs.length} skills & docs wired in</span></div>
+      <div class="blegend">${Object.keys(groups).map((g) => `<span><i style="background:${brain3d().groupColor(g)}"></i>${esc(g)}</span>`).join('')}</div>
+      <div class="bhint">Hover to wake it up · click a skill node to open it</div>
+    </div><div class="doc" id="br-doc"></div></div>`;
+  const b3 = brain3d(); b3.setDocs(S.brainDocs, sel?.id); b3.mount($('#br-hero'));
   $$('.bitem', el).forEach((b) => b.addEventListener('click', () => { S.brainSel = b.dataset.id; viewBrain(el); }));
+  $$('.bitem', el).forEach((b) => { b.addEventListener('mouseenter', () => b3.highlight(b.dataset.id)); b.addEventListener('mouseleave', () => b3.highlight(null)); });
   $('#br-add').onclick = brainUploadModal;
   if (sel) {
     const { content } = await api('/api/brain/doc?id=' + encodeURIComponent(sel.id));
@@ -543,6 +607,106 @@ function onKodah(d) {
   }
 }
 
+// ------------------------------------------------------------------ EDITH (clip progress)
+const EDITH_STAGES = [['downloaded', 'Downloaded'], ['planned', 'Planned'], ['edited', 'Edited'], ['packaged', 'Packaged'], ['published', 'Published']];
+async function viewEdith(el) {
+  const r = await api('/api/edith');
+  if (S.view !== 'edith') return;
+  const t = r.totals, ed = agentById('edith') || {}, live = ed.live || {};
+  const target = S.st.today?.target || 50;
+  const pct = (a, b) => b ? Math.min(100, Math.round(a / b * 100)) : 0;
+  const stageCell = (c, k) => `<td class="ec ${c[k] ? 'on' : ''}" title="${esc(k)}">${c[k] ? '✓' : '·'}</td>`;
+  const proj = (p) => {
+    const n = p.target || p.clips.length, cnt = (k) => p.clips.filter((c) => c[k]).length;
+    const j = p.job, active = j && ['running', 'waiting', 'paused'].includes(j.status) && j.stage !== 'done';
+    const state = active ? `<span class="pill ${j.status === 'running' ? 'gold' : ''}">${esc(j.status)} · ${esc(j.stage)}</span> <span class="small muted">${esc(j.progress || '')}</span>`
+      : !p.clips.length ? `<span class="small muted">${p.top20 ? 'Top 20 picked, not downloaded yet' : p.scanned ? 'Scanned, picking moments' : 'Not started'}</span>`
+      : cnt('published') >= n ? '<span class="pill green">all published</span>' : '';
+    return `<details class="card eproj" ${active ? 'open' : ''}><summary><b>${esc(p.title)}</b> <span class="muted small">${esc(p.channel || '')}</span><span class="grow"></span>${state}</summary>
+      <div class="estrip">${EDITH_STAGES.map(([k, l]) => `<div><span class="small muted">${l}</span><b>${cnt(k)} / ${n}</b><div class="bar"><i style="width:${pct(cnt(k), n)}%"></i></div></div>`).join('')}</div>
+      ${p.clips.length ? `<table class="t etab"><tr><th></th><th>#</th><th>Clip</th>${EDITH_STAGES.map(([, l]) => `<th>${l}</th>`).join('')}</tr>
+      ${p.clips.map((c) => `<tr><td>${c.thumb ? `<img class="ethumb" src="${esc(c.thumb)}" loading="lazy">` : ''}</td><td>${c.n}</td>
+        <td>${c.video ? `<a href="${esc(c.video)}" target="_blank">${esc(c.title || 'clip ' + c.n)}</a>` : esc(c.title || '')}</td>${EDITH_STAGES.map(([k]) => stageCell(c, k)).join('')}</tr>`).join('')}</table>` : ''}
+      <div class="small muted mono">${esc(p.name)}</div></details>`;
+  };
+  el.innerHTML = `<div class="row nf"><img src="${esc(ed.avatar || '/assets/agents/edith.png')}" style="width:46px;height:46px;border-radius:10px"><div><h1 style="margin:0">Edith's progress</h1>
+    <p class="lead" style="margin:2px 0 0">${esc(live.text || live.status || 'Idle')}${live.status ? ` <span class="pill">${esc(live.status)}</span>` : ''}</p></div><span class="grow"></span><button class="btn sm" id="e-ref">↻ Refresh</button></div><br>
+  <div class="grid3"><div class="tile"><b>${t.downloaded_today}</b><span>clips downloaded today</span></div>
+    <div class="tile"><b>${t.edited_today} / ${target}</b><span>clips edited today (target)</span><div class="bar" style="margin-top:6px"><i style="width:${pct(t.edited_today, target)}%"></i></div></div>
+    <div class="tile"><b>${r.projects.filter((p) => p.job && ['running', 'waiting', 'paused'].includes(p.job.status) && p.job.stage !== 'done').length}</b><span>streams in progress</span></div></div><br>
+  <div class="card"><h3>📦 All time</h3><div class="estrip">${EDITH_STAGES.map(([k, l]) => `<div><span class="small muted">${l}</span><b>${t[k]}</b></div>`).join('')}</div>
+    <p class="small muted">Downloaded = clip cut from the stream · Planned = edit plan written · Edited = rendered video · Packaged = in final/ with titles · Published = live on at least one platform.</p></div>
+  ${r.projects.map(proj).join('') || '<div class="empty">No projects yet.</div>'}`;
+  $('#e-ref').onclick = () => viewEdith(el);
+}
+
+// ------------------------------------------------------------------ POSEO (publish plan progress)
+const PLAT_ICON = { youtube: '▶️ YouTube', facebook: '📘 Facebook', instagram: '📸 Instagram', tiktok: '🎵 TikTok' };
+const PLAN_STATE = { waiting: ['gold', 'Waiting for approval'], uploading: ['gold', 'Uploading…'], done: ['green', 'All posted'],
+  expired: ['', 'Expired (older than 24 h): needs a new plan'], ready: ['', 'Approved / ready'], none: ['', 'No plan yet'] };
+const POSEO_STEPS = [['meta', 'Writing copy'], ['review_meta', 'Dakie reviews copy'], ['publish_plan', 'Building plan'], ['publish_approval', 'Approval'], ['publish', 'Uploading']];
+async function viewPoseo(el) {
+  const r = await api('/api/poseo');
+  if (S.view !== 'poseo') return;
+  const t = r.totals, po = agentById('poseo') || {}, live = po.live || {};
+  const pct = (a, b) => b ? Math.min(100, Math.round(a / b * 100)) : 0;
+  const cell = (c) => !c ? '<td class="ec">·</td>'
+    : c.state === 'posted' ? `<td class="ec on" title="${esc(c.note || 'posted')}">${c.url ? `<a href="${esc(c.url)}" target="_blank">✓</a>` : '✓'}</td>`
+    : c.state === 'failed' ? `<td class="ec bad" title="${esc(c.error)}">✗</td>`
+    : c.state === 'uploading' ? '<td class="ec up" title="uploading now">⏳</td>'
+    : '<td class="ec q" title="in the plan, waiting">○</td>';
+  const steps = (j) => { const i = POSEO_STEPS.findIndex(([k]) => k === j.stage);
+    return `<div class="psteps">${POSEO_STEPS.map(([k, l], n) => `<span class="${n < i ? 'done' : n === i ? 'now' : ''}">${l}</span>`).join('')}</div>`; };
+  const post = (plat, c) => `<div class="pcopy"><div class="row nf"><b>${PLAT_ICON[plat] || esc(plat)}</b>${c.privacy ? ` <span class="pill">${esc(c.privacy)}</span>` : ''}</div>
+      ${c.title ? `<div class="small muted">Title</div><div><b>${esc(c.title)}</b></div>` : ''}
+      <div class="small muted">${plat === 'youtube' ? 'Description' : 'Caption'}</div><pre class="logbox" style="white-space:pre-wrap;max-height:none">${esc(c.text || '(empty)')}</pre>
+      ${c.hashtags?.length ? `<div class="small muted">Hashtags</div><div class="small">${esc(c.hashtags.join(' '))}</div>` : ''}
+      ${c.tags?.length ? `<div class="small muted">Tags</div><div class="small">${c.tags.map((x) => `<span class="pill">${esc(x)}</span>`).join(' ')}</div>` : ''}
+      ${c.flags?.length ? `<details class="small"><summary>Checks (${c.flags.length})</summary><ul>${c.flags.map((f) => `<li>${esc(f.replace(/\*\*/g, ''))}</li>`).join('')}</ul></details>` : ''}</div>`;
+  const contents = (p) => {
+    const cs = Object.entries(p.contents || {});
+    if (!cs.length) return '';
+    return `<details class="small"><summary><b>📝 Contents: titles, descriptions, hashtags (${cs.length} clips)</b></summary>
+      ${cs.map(([n, c]) => { const s = c.seo || {};
+        return `<details class="card" style="margin:6px 0"><summary><b>Clip ${esc(n)}</b> <span class="muted">${esc(Object.values(c.posts)[0]?.title || Object.values(c.posts)[0]?.text.split('\n')[0] || '')}</span>${c.from_plan ? '' : ' <span class="pill">draft, not in plan yet</span>'}</summary>
+          ${s.primary_keyword ? `<p class="small"><b>SEO:</b> ${esc(s.primary_keyword)}${s.secondary_keywords?.length ? ' · ' + esc(s.secondary_keywords.join(', ')) : ''}${s.posting_times ? `<br><span class="muted">Best time: ${esc(s.posting_times)}</span>` : ''}</p>` : ''}
+          <div class="grid2">${Object.entries(c.posts).map(([pl, x]) => post(pl, x)).join('')}</div></details>`; }).join('')}</details>`;
+  };
+  const proj = (p) => {
+    const pl = p.plan, items = pl?.items || [], cnt = (s) => items.filter((i) => i.state === s).length;
+    const j = p.job, [pc, plab] = PLAN_STATE[pl?.state || 'none'];
+    const state = j && !j.poseo ? `<span class="pill">with Edith · ${esc(j.label)}</span>` : `<span class="pill ${pc}">${esc(plab)}</span>`;
+    const fails = items.filter((i) => i.state === 'failed');
+    return `<details class="card eproj" ${j?.poseo || pl?.state === 'waiting' || pl?.state === 'uploading' ? 'open' : ''}><summary><b>${esc(p.title)}</b> <span class="muted small">${esc(p.channel || '')}</span><span class="grow"></span>${state}</summary>
+      ${j?.poseo ? steps(j) + (j.progress ? `<p class="small muted">${esc(j.progress)}</p>` : '') : ''}
+      ${pl?.state === 'waiting' ? `<p><a class="btn sm gold" href="#/approvals">Review &amp; approve plan ${esc(pl.id)} →</a></p>` : ''}
+      <div class="estrip">
+        <div><span class="small muted">Copy written</span><b>${p.copy} / ${p.clips.length}</b><div class="bar"><i style="width:${pct(p.copy, p.clips.length)}%"></i></div></div>
+        <div><span class="small muted">In plan</span><b>${items.length}</b></div>
+        <div><span class="small muted">Posted</span><b>${cnt('posted')} / ${items.length}</b><div class="bar"><i style="width:${pct(cnt('posted'), items.length)}%"></i></div></div>
+        <div><span class="small muted">Waiting</span><b>${cnt('queued') + cnt('uploading')}</b></div>
+        <div><span class="small muted">Failed</span><b style="${fails.length ? 'color:var(--crit)' : ''}">${fails.length}</b></div></div>
+      ${pl ? `<p class="small muted">Plan <span class="mono">${esc(pl.id)}</span> · made ${ago(pl.created)}${pl.not_connected.length ? ' · enabled but not connected: ' + esc(pl.not_connected.join(', ')) : ''}</p>` : ''}
+      ${p.platforms.length ? `<table class="t etab"><tr><th>Clip</th>${p.platforms.map((x) => `<th>${PLAT_ICON[x] || esc(x)}</th>`).join('')}</tr>
+        ${p.clips.map((n) => { const it = items.find((i) => i.clip === n);
+          return `<tr><td>${n}${it?.title ? ` <span class="small muted">${esc(it.title)}</span>` : ''}</td>${p.platforms.map((x) => cell(p.cells[n + ':' + x])).join('')}</tr>`; }).join('')}</table>
+        <p class="small muted">✓ posted (click for link) · ⏳ uploading now · ○ in plan, waiting · ✗ failed (hover for the error) · · not planned</p>` : ''}
+      ${contents(p)}
+      ${fails.length ? `<div class="small"><b>Failed uploads</b><ul>${fails.map((f) => `<li>Clip ${f.clip} → ${esc(f.platform)}: ${esc(f.error.slice(0, 200))}</li>`).join('')}</ul></div>` : ''}
+      ${pl?.skipped.length ? `<details class="small muted"><summary>Skipped (${pl.skipped.length})</summary><ul>${pl.skipped.map((s) => `<li>${esc(s)}</li>`).join('')}</ul></details>` : ''}
+      <div class="small muted mono">${esc(p.name)}</div></details>`;
+  };
+  const byp = Object.entries(t.by_platform).map(([k, v]) => `${PLAT_ICON[k] || k} ${v}`).join(' · ') || 'nothing yet';
+  el.innerHTML = `<div class="row nf"><img src="${esc(po.avatar || '/assets/agents/poseo.png')}" style="width:46px;height:46px;border-radius:10px"><div><h1 style="margin:0">Poseo's publish plans</h1>
+    <p class="lead" style="margin:2px 0 0">${esc(live.text || live.status || 'Idle')}${live.status ? ` <span class="pill">${esc(live.status)}</span>` : ''}</p></div><span class="grow"></span><button class="btn sm" id="p-ref">↻ Refresh</button></div><br>
+  <div class="grid3"><div class="tile"><b>${t.posted_today}</b><span>uploads posted today</span></div>
+    <div class="tile"><b>${t.queued}</b><span>uploads waiting in plans</span></div>
+    <div class="tile"><b style="${t.failed_today ? 'color:var(--crit)' : ''}">${t.failed_today}</b><span>failed today</span></div></div><br>
+  <div class="card"><h3>📣 All time</h3><p><b>${t.posted}</b> posts live · ${byp}</p></div>
+  ${r.projects.map(proj).join('') || '<div class="empty">No finished clips yet. Poseo starts once Edith packages clips into final/.</div>'}`;
+  $('#p-ref').onclick = () => viewPoseo(el);
+}
+
 // ------------------------------------------------------------------ REPORTS
 async function viewReports(el) {
   const [reps, acts] = await Promise.all([api('/api/reports'), api('/api/activity?limit=500&since=' + (Date.now() / 1000 - 86400))]);
@@ -578,7 +742,8 @@ async function viewSettings(el) {
       <label class="f"><span>Weekly report + meeting day</span><select data-k="weekly_day" data-num>${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((d, i) => `<option value="${i}" ${s.weekly_day === i ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
       <label class="toggle"><input type="checkbox" data-k="weekly_insights" ${s.weekly_insights ? 'checked' : ''}>Lukie studies viral Shorts weekly</label></div>
     <div class="card"><h3>🎯 Targets</h3><div class="row"><label class="f"><span>Streams per day</span><input type="number" data-k="links_per_day" data-num value="${s.links_per_day}"></label><label class="f"><span>Clips per stream</span><input type="number" data-k="clips_per_stream" data-num value="${s.clips_per_stream}"></label></div>
-      <div class="row"><label class="f"><span>Min views</span><input type="number" data-k="min_views" data-num value="${s.min_views}"></label><label class="f"><span>Max views</span><input type="number" data-k="max_views" data-num value="${s.max_views}"></label><label class="f"><span>Min length (min)</span><input type="number" data-k="min_duration_min" data-num value="${s.min_duration_min}"></label></div>
+      <div class="row"><label class="f"><span>Min views</span><input type="number" data-k="min_views" data-num value="${s.min_views}"></label><label class="f"><span>Max views</span><input type="number" data-k="max_views" data-num value="${s.max_views}"></label><label class="f"><span>Min length (min)</span><input type="number" data-k="min_duration_min" data-num value="${s.min_duration_min}"></label><label class="f" title="Skip streams longer than this (long transcripts slow Edith down). 0 = no limit"><span>Max length (min)</span><input type="number" data-k="max_duration_min" data-num min="0" value="${s.max_duration_min}"></label></div>
+      <label class="toggle"><input type="checkbox" data-k="english_only" ${s.english_only !== false ? 'checked' : ''}>Lukie only picks English-language streams</label><br><br>
       <label class="toggle"><input type="checkbox" data-k="allow_yellow_rights" ${s.allow_yellow_rights ? 'checked' : ''}>Clip YELLOW-rights streams without asking me (I have the streamers' permission or a clipping program)</label></div>
   </div><div>
     <div class="card"><h3>✅ Who approves what</h3><table class="t">

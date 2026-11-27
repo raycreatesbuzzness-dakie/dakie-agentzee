@@ -14,8 +14,12 @@ SEARCHES = [
     "sketch gta 6", "adin ross gta 6", "duke dennis gta 6", "fanum gta 6", "tgg gta 6", "lacy gta 6",
 ]
 SORTS = {"views": "CAM%253D", "views_live": "CAMSAkAB", "week_live": "CAMSBAgDQAE", "today_live": "CAMSBAgCQAE"}
-NON_EN = re.compile(r"\b(siap|tamat|bhai|hai|jugando|jogando|primera|parte|desde|para|ao vivo|en vivo|"
-                    r"gameplay #\d|deutsch|español|português|hindi|bahasa)\b", re.I)
+NON_EN = re.compile(
+    r"\b(siap|tamat|bhai|hai|kya|nahi|jugando|jogando|primera|primeira|parte|desde|para|ao vivo|en vivo|"
+    r"directo|nuevo|jugamos|vamos|jogo|jeu|joue|découverte|spielen|zum ersten mal|erste mal|"
+    r"giochiamo|oynuyoruz|canlı|gramy|deutsch|español|espanol|português|portugues|français|francais|"
+    r"italiano|türkçe|hindi|bahasa|indonesia|tagalog|pinoy|russian|русский|"
+    r"gameplay #\d|\[(es|pt|br|fr|de|it|tr|id|hi|ru)\]|\((es|pt|br|fr|de|it|tr|id|hi|ru)\))\b", re.I)
 GTA = re.compile(r"gta\s*(6|vi)\b|grand theft auto (6|vi)\b", re.I)
 BLOCK_CHANNELS = {"Rockstar Games"}
 # big non-English streamers whose titles look English (captions are English only)
@@ -51,6 +55,14 @@ def english_ish(title: str) -> bool:
     return ascii_ratio > 0.8 and not NON_EN.search(title)
 
 
+def is_english(title: str, channel: str) -> bool:
+    """Best guess that the stream is spoken in English: English-looking title, channel name
+    in Latin letters, and not a known non-English streamer."""
+    ch = channel.lower()
+    ch_ascii = sum(c.isascii() for c in channel) / max(1, len(channel))
+    return english_ish(title) and ch_ascii > 0.8 and ch not in NON_EN_CHANNELS
+
+
 def score(e: dict) -> float:
     v = e.get("view_count") or 0
     s = v / 1_000_000
@@ -70,6 +82,8 @@ def find_streams(limit: int | None = None, queries: list[str] | None = None, log
     limit = limit or st["links_per_day"]
     lo, hi = st["min_views"], st["max_views"]
     min_dur = st["min_duration_min"] * 60
+    max_dur = (st.get("max_duration_min") or 0) * 60  # 0 = no limit
+    english_only = st.get("english_only", True)
     used = used_ids()
     seen, pool = set(), []
     for q in queries or SEARCHES:
@@ -92,9 +106,11 @@ def find_streams(limit: int | None = None, queries: list[str] | None = None, log
                     reason = "official trailer"
                 elif (e.get("duration") or 0) < min_dur:
                     reason = "too short"
+                elif max_dur and (e.get("duration") or 0) > max_dur:
+                    reason = "too long"
                 elif e.get("live_status") == "is_live":
                     reason = "live right now"
-                elif not english_ish(title) or (e.get("channel") or "").lower() in NON_EN_CHANNELS:
+                elif english_only and not is_english(title, e.get("channel") or ""):
                     reason = "not English"
                 elif NO_REACTION.search(title):
                     reason = "no streamer reactions (walkthrough)"
@@ -133,6 +149,90 @@ def save_plan(plan: dict):
 def latest_plan() -> dict | None:
     files = sorted((DATA / "research").glob("*.json")) if (DATA / "research").exists() else []
     return read_json(files[-1]) if files else None
+
+
+RISK_WORDS = re.compile(r"no clip|don'?t clip|do not clip|no reupload|dmca|copyright|concert|music video|"
+                        r"watch ?party|movie|members? only", re.I)
+
+
+def _platform(url: str) -> str:
+    host = urllib.parse.urlparse(url or "").netloc.lower()
+    for key, name in (("youtu", "YouTube"), ("twitch", "Twitch"), ("kick", "Kick"), ("tiktok", "TikTok"),
+                      ("facebook", "Facebook"), ("fb.", "Facebook"), ("x.com", "X"), ("twitter", "X")):
+        if key in host:
+            return name
+    return host.replace("www.", "") or "?"
+
+
+def _rights_by_id() -> dict[str, dict]:
+    """video id → saved rights check (from dakie init) for streams Edith already opened."""
+    out = {}
+    for f in PROJECTS.glob("*/info.json"):
+        i = read_json(f, {}) or {}
+        if i.get("id"):
+            r = read_json(f.parent / "rights.json", {}) or {}
+            if r:
+                out[i["id"]] = r
+    return out
+
+
+def _copyright(item: dict, rights: dict | None) -> dict:
+    """Label: strong (RED / clear red flags), normal (YELLOW), clear (GREEN), unchecked."""
+    if rights:
+        lvl = rights.get("level", "YELLOW")
+        why = "; ".join(rights.get("issues") or []) or {"GREEN": "Reuse allowed by public signals",
+                                                         "YELLOW": "Streamer owns the footage (normal case)"}.get(lvl, "")
+        return {"level": {"RED": "strong", "GREEN": "clear"}.get(lvl, "normal"), "source": "rights check", "why": why[:300]}
+    flags = []
+    if item.get("live_status") == "is_live":
+        flags.append("live right now")
+    if item.get("availability") in ("subscriber_only", "premium_only", "needs_auth", "private"):
+        flags.append(f"availability {item['availability']}")
+    if m := RISK_WORDS.search(item.get("title") or ""):
+        flags.append(f"title says “{m.group(0)}”")
+    if flags:
+        return {"level": "strong", "source": "title/status scan", "why": ", ".join(flags)}
+    return {"level": "unchecked", "source": "", "why": "Edith checks rights when the stream is opened"}
+
+
+def history() -> list[dict]:
+    """Every stream Lukie found (all saved days, newest first) plus links the owner added by hand,
+    with platform, length, language guess, copyright label and current status."""
+    jobs = {j.get("video_id"): j for j in (read_json(DATA / "jobs.json", []) or []) if j.get("video_id")}
+    rights = _rights_by_id()
+    rows, seen = [], set()
+    files = sorted((DATA / "research").glob("*.json"), reverse=True) if (DATA / "research").exists() else []
+    for f in files:
+        plan = read_json(f, {}) or {}
+        picks = {p["video_id"] for p in plan.get("picks", [])}
+        for p in plan.get("picks", []) + plan.get("pool", []):
+            key = (plan.get("day"), p["video_id"])
+            if key in seen:
+                continue
+            seen.add(key)
+            rows.append({**p, "day": plan.get("day"), "picked": p["video_id"] in picks, "source": "lukie"})
+    found = {r["video_id"] for r in rows}
+    for vid, j in jobs.items():           # links added by hand (Twitch, Kick, …) never went through research
+        if vid not in found:
+            rows.append({"video_id": vid, "url": j.get("url"), "title": j.get("title") or j.get("url"),
+                         "channel": j.get("channel") or "", "views": j.get("views") or 0,
+                         "duration": j.get("duration") or 0, "day": j.get("day"), "picked": True,
+                         "excluded": None, "band": None, "source": "owner"})
+    for r in rows:
+        j = jobs.get(r["video_id"])
+        r["platform"] = _platform(r.get("url"))
+        r["language"] = "English" if is_english(r.get("title") or "", r.get("channel") or "") else "Not English (likely)"
+        r["copyright"] = _copyright(r, rights.get(r["video_id"]))
+        if j:
+            r["status"] = {"done": "clipped", "cancelled": "cancelled", "failed": "stuck",
+                           "waiting": "waiting approval", "paused": "paused"}.get(j.get("status"), "in progress")
+            r["stage"] = j.get("stage")
+            r["job_id"] = j.get("id")
+        elif r.get("excluded"):
+            r["status"] = "skipped"
+        else:
+            r["status"] = "proposed" if r["picked"] else "found"
+    return rows
 
 
 def collect_viral_shorts(n_queries: int = 6) -> list[dict]:

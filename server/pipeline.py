@@ -119,6 +119,16 @@ def control(jid: str, action: str) -> dict:
     return j
 
 
+STOPPING = threading.Event()   # set while the server shuts down / restarts
+
+
+def shutdown():
+    """Called by the server before it exits or restarts: stop the running dakie command, but leave
+    the job 'running' so the interrupted stage resumes on the next start instead of failing."""
+    STOPPING.set()
+    _kill_current()
+
+
 def _kill_current():
     p = _current.get("proc")
     if p and p.poll() is None:
@@ -693,6 +703,160 @@ def published_complete(proj: Path) -> tuple[bool, str]:
         ("missing: " + ", ".join(missing[:6]))
 
 
+def edith_progress() -> dict:
+    """Edith's page: per-project clip counts read straight from the project folders.
+    Stages: downloaded (clips/clip_NN/source.mp4) → planned (plan.json) → edited (final.mp4)
+    → packaged (final/clip_NN/*.mp4) → published (publish_log.json)."""
+    today = ph_day()
+    by_proj = {}
+    for j in jobs():
+        if j.get("project"):
+            by_proj.setdefault(j["project"], j)                    # first (oldest) job per project
+            if j["status"] in ("running", "waiting", "paused") and j["stage"] != "done":
+                by_proj[j["project"]] = j                          # an active job wins
+    tot = {"downloaded": 0, "planned": 0, "edited": 0, "packaged": 0, "published": 0,
+           "downloaded_today": 0, "edited_today": 0}
+    projects = []
+    for proj in sorted((p for p in PROJECTS.iterdir() if p.is_dir() and (p / "info.json").exists()), reverse=True):
+        info = read_json(proj / "info.json", {}) or {}
+        sel = read_json(proj / "analysis" / "selected.json", []) or []
+        log = read_json(proj / "final" / "publish_log.json", []) or []
+        pub = {e.get("clip") for e in log if e.get("ok")}
+        nums = {int(d.name[5:]) for d in (proj / "clips").glob("clip_*") if d.name[5:].isdigit()} | \
+               {int(d.name[5:]) for d in (proj / "final").glob("clip_*") if d.name[5:].isdigit()}
+        clips = []
+        for n in sorted(nums):
+            d, fd = clip_dir(proj, n), proj / "final" / f"clip_{n:02d}"
+            src, fin = d / "source.mp4", d / "final.mp4"
+            pkg = sorted(fd.glob("*.mp4")) if fd.exists() else []
+            c = {"n": n, "downloaded": src.exists() or bool(pkg), "planned": (d / "plan.json").exists() or bool(pkg),
+                 "edited": fin.exists() or bool(pkg), "packaged": bool(pkg), "published": n in pub,
+                 "title": (read_json(d / "plan.json", {}) or {}).get("title") or (sel[n - 1].get("title") if n <= len(sel) else "")}
+            c["thumb"] = file_url(fd / "cover.jpg") if (fd / "cover.jpg").exists() else \
+                file_url(d / "qa.jpg") if (d / "qa.jpg").exists() else ""
+            c["video"] = file_url(pkg[0]) if pkg else file_url(fin) if fin.exists() else ""
+            for k in ("downloaded", "planned", "edited", "packaged", "published"):
+                tot[k] += c[k]
+            if src.exists() and ph_day(src.stat().st_mtime) == today:
+                tot["downloaded_today"] += 1
+            if fin.exists() and ph_day(fin.stat().st_mtime) == today:
+                tot["edited_today"] += 1
+            clips.append(c)
+        j = by_proj.get(str(proj)) or {}
+        projects.append({"name": proj.name, "title": info.get("title") or proj.name, "channel": info.get("channel"),
+                         "target": max(len(sel), len(clips)), "clips": clips,
+                         "scanned": (proj / "analysis" / "candidates.json").exists(),
+                         "top20": (proj / "analysis" / "top20.json").exists(),
+                         "job": {"id": j.get("id"), "stage": j.get("stage_label") or j.get("stage"),
+                                 "status": j.get("status"), "progress": j.get("progress")} if j else None})
+    return {"day": today, "totals": tot, "projects": projects}
+
+
+POSEO_STAGES = ("meta", "review_meta", "publish_plan", "publish_approval", "publish")
+PLAT_ORDER = ("youtube", "facebook", "instagram", "tiktok")
+
+
+def poseo_progress() -> dict:
+    """Poseo's page: publishing copy, the current publish plan and each upload's result, per project.
+    Reads final/clip_NN/metadata.json, final/publish_plan.json and final/publish_log.json."""
+    today = ph_day()
+    by_proj = {}
+    for j in jobs():
+        if j.get("project"):
+            by_proj.setdefault(j["project"], j)
+            if j["status"] in ("running", "waiting", "paused") and j["stage"] != "done":
+                by_proj[j["project"]] = j
+    tot = {"posted_today": 0, "failed_today": 0, "queued": 0, "posted": 0, "by_platform": {}}
+    projects = []
+    for proj in sorted((p for p in PROJECTS.iterdir() if p.is_dir() and (p / "info.json").exists()), reverse=True):
+        final = proj / "final"
+        clips = sorted(int(d.name[5:]) for d in final.glob("clip_*") if d.name[5:].isdigit()) if final.exists() else []
+        if not clips:
+            continue
+        info = read_json(proj / "info.json", {}) or {}
+        plan = read_json(final / "publish_plan.json", {}) or {}
+        log = read_json(final / "publish_log.json", []) or []
+        j = by_proj.get(str(proj)) or {}
+        active = j.get("status") in ("running", "waiting", "paused") and j.get("stage") != "done"
+        uploading = active and j.get("stage") == "publish" and j.get("status") == "running"
+        last = {}                                           # newest result per (clip, platform)
+        for e in log:
+            k = (e.get("clip"), e.get("platform"))
+            if e.get("ok") or not (last.get(k) or {}).get("ok"):
+                last[k] = e
+            if ph_day(e.get("time", 0)) == today:
+                tot["posted_today" if e.get("ok") else "failed_today"] += 1
+            if e.get("ok"):
+                tot["posted"] += 1
+                tot["by_platform"][e["platform"]] = tot["by_platform"].get(e["platform"], 0) + 1
+        items, first_open = [], True
+        for i in plan.get("items", []):
+            e = last.get((i["clip"], i["platform"]))
+            if e and e.get("ok"):
+                st = "posted"
+            elif e and e.get("plan") == plan.get("plan_id") and not e.get("ok"):
+                st = "failed"
+            elif uploading and first_open:
+                st, first_open = "uploading", False
+            else:
+                st = "queued"
+                tot["queued"] += 1
+            items.append({"clip": i["clip"], "platform": i["platform"], "state": st,
+                          "title": i.get("title") or (i.get("caption") or "").split("\n")[0][:90],
+                          "url": (e or {}).get("url") if st == "posted" else "",
+                          "error": (e or {}).get("error", "") if st == "failed" else "",
+                          "content": {"title": i.get("title", ""), "text": i.get("description") or i.get("caption") or "",
+                                      "tags": i.get("tags") or [], "privacy": i.get("privacy", ""),
+                                      "flags": i.get("flags") or []}})
+        contents = {}                                       # clip -> what will be posted (plan first, else metadata.json)
+        for n in clips:
+            md = read_json(final / f"clip_{n:02d}" / "metadata.json", {}) or {}
+            posts = {it["platform"]: it["content"] for it in items if it["clip"] == n}
+            if not posts:
+                for p in PLAT_ORDER:
+                    m = md.get(p)
+                    if isinstance(m, dict):
+                        posts[p] = {"title": m.get("title", ""), "text": m.get("description") or m.get("caption") or "",
+                                    "tags": m.get("tags") or [], "privacy": "", "flags": [],
+                                    "hashtags": m.get("hashtags") or md.get("hashtags") or []}
+            if posts:
+                contents[str(n)] = {"posts": {p: posts[p] for p in PLAT_ORDER if p in posts},
+                                    "seo": md.get("seo") or {}, "from_plan": any(it["clip"] == n for it in items)}
+        cells = {f"{c}:{p}": {"state": "posted", "url": e.get("url", ""), "note": e.get("note", "")}
+                 for (c, p), e in last.items() if e.get("ok")}
+        for e in last.values():
+            if not e.get("ok"):
+                cells.setdefault(f"{e['clip']}:{e['platform']}", {"state": "failed", "error": e.get("error", "")[:300]})
+        for it in items:                                    # the current plan wins for open items
+            if it["state"] != "posted":
+                cells[f"{it['clip']}:{it['platform']}"] = {"state": it["state"], "error": it["error"]}
+        plats = [p for p in PLAT_ORDER if any(k.endswith(":" + p) for k in cells)] or \
+                [p for p in PLAT_ORDER if p in {i["platform"] for i in plan.get("items", [])}]
+        created = plan.get("created", 0)
+        if not plan:
+            pstate = "none"
+        elif active and j.get("stage") == "publish_approval" or (j.get("waiting") and j.get("stage") == "publish_plan"):
+            pstate = "waiting"
+        elif uploading:
+            pstate = "uploading"
+        elif items and all(i["state"] == "posted" for i in items):
+            pstate = "done"
+        elif time.time() - created > 24 * 3600:
+            pstate = "expired"
+        else:
+            pstate = "ready"
+        projects.append({
+            "name": proj.name, "title": info.get("title") or proj.name, "channel": info.get("channel"),
+            "clips": clips, "platforms": plats, "cells": cells, "contents": contents,
+            "copy": sum((final / f"clip_{n:02d}" / "metadata.json").exists() for n in clips),
+            "plan": {"id": plan.get("plan_id"), "created": created, "state": pstate, "items": items,
+                     "skipped": plan.get("skipped", []), "not_connected": plan.get("not_connected", [])} if plan else None,
+            "job": {"id": j.get("id"), "stage": j.get("stage"), "label": j.get("stage_label") or j.get("stage"),
+                    "status": j.get("status"), "progress": j.get("progress"), "waiting": j.get("waiting"),
+                    "poseo": j.get("stage") in POSEO_STAGES} if active else None})
+    return {"day": today, "totals": tot, "projects": projects}
+
+
 def cleanup_candidates() -> list[dict]:
     out = []
     for proj in sorted(PROJECTS.iterdir()):
@@ -796,6 +960,9 @@ def worker():
                         activity("dakie", f"Stream finished: “{x['title'][:60]}” 🎉", kind="published", ref=j["id"])
                         bump("streams_done")
         except (ClaudeError, RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
+            if STOPPING.is_set():          # we killed it ourselves for a restart: resume later, not a failure
+                print(f"job {j['id']}: stage {stage} interrupted by server stop; it resumes on next start")
+                return
             traceback.print_exc()
             msg = str(e)[:500]
             x = job(j["id"])
