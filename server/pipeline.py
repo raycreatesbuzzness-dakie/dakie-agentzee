@@ -367,7 +367,7 @@ def st_top20(j):
                   "Do not prepare, render or ask questions; the Agent-zee engine handles approvals. "
                   "Finish with one line: DONE <number of moments>.")
         run_claude("edith", prompt, cwd=proj, tools=EDIT_TOOLS, log=log_path(j), add_dirs=[SKILL],
-                   run_key=f"job-{j['id']}")
+                   run_key=f"job-{j['id']}", model=settings().get("stage_models", {}).get("top20"))
     top = read_json(out, [])
     if not isinstance(top, list) or len(top) < j["clips"]:
         raise RuntimeError(f"top20.json has {len(top) if isinstance(top, list) else 0} moments; need at least {j['clips']}")
@@ -459,6 +459,28 @@ def st_render(j):
     return "WAIT"
 
 
+def _clip_digest(proj: Path, todo: list[int]) -> str:
+    """What Poseo needs per clip, read here for free instead of by Claude (no images, no extra file reads)."""
+    sel = read_json(proj / "analysis" / "selected.json", []) or []
+    out = []
+    for n in todo:
+        d = clip_dir(proj, n)
+        s = sel[n - 1] if n <= len(sel) else {}
+        plan = read_json(d / "plan.json", {}) or {}
+        hook = plan.get("hook")
+        hook = hook.get("text") if isinstance(hook, dict) else hook
+        said = ""
+        srt = d / "captions.srt"
+        if srt.exists():
+            said = " ".join(l.strip() for l in srt.read_text(errors="ignore").splitlines()
+                            if l.strip() and not l.strip().isdigit() and "-->" not in l)
+        out.append(f"clip {n} ({ts(s.get('start', 0))}–{ts(s.get('end', 0))}, {plan.get('duration') or ''}s)\n"
+                   f"  moment: {s.get('title', '')}\n  what happens: {str(s.get('what_happens', ''))[:300]}\n"
+                   f"  why it's good: {str(s.get('why', ''))[:200]}\n  on-screen hook: {hook or s.get('hook', '')}\n"
+                   f"  said: {said[:500]}")
+    return "\n".join(out)
+
+
 def st_meta(j):
     proj = Path(j["project"])
     n = len(read_json(proj / "analysis" / "selected.json", []))
@@ -471,12 +493,21 @@ def st_meta(j):
         rev = ""
         if notes:
             rev = "\n\nDAKIE'S REVISION NOTES:\n" + "\n".join(f"- clip {k}: {v}" for k, v in notes.items())
-        prompt = (f"Project folder: {proj}\nClips: {', '.join(map(str, todo))}\n\n"
-                  f"Do Phase 4, steps 1–2, of {SKILL}/SKILL.md for these clips: write "
-                  "clips/clip_NN/meta.json in the house style of references/seo.md (research search phrases with "
-                  "`dakie keywords`), then `dakie package <project> <n>` and fix every 🟡/🔴 metadata warning until it "
-                  "packages cleanly. Hashtags must be specific to each clip and unique across clips. Use the latest "
-                  f"insights in your brain. Do not publish or ask questions.{rev}\nFinish with one line: DONE.")
+        prompt = (f"Project folder: {proj}\nStream: {j['title']} by {j['channel']}\n"
+                  f"Clips: {', '.join(map(str, todo))}\n\n"
+                  f"Do Phase 4, steps 1–2, of {SKILL}/SKILL.md for these clips: write clips/clip_NN/meta.json in the "
+                  "house style of references/seo.md, then package them and fix the metadata warnings.\n\n"
+                  "WORK IN ONE PASS (saves Claude usage):\n"
+                  "- Everything you need about each clip is in the CLIP DIGEST below. Do NOT open images "
+                  "(timeline.jpg, qa.jpg, cover.jpg), plan.json, selected.json, top20.json or `dakie words`.\n"
+                  "- Read references/seo.md once. Skip the rest of SKILL.md beyond Phase 4.\n"
+                  "- Run `dakie keywords` once, with several phrases in the same call.\n"
+                  "- Write all meta.json files, then package all of them in ONE Bash call: "
+                  f"`for n in {' '.join(map(str, todo))}; do dakie package {proj} $n; done`.\n"
+                  "- Fix only the clips that print 🟡/🔴 warnings and re-package just those. At most 2 fix rounds.\n"
+                  "Hashtags must be specific to each clip and unique across clips. Use the latest insights in your "
+                  f"brain. Do not publish or ask questions.{rev}\n\nCLIP DIGEST\n{_clip_digest(proj, todo)}\n\n"
+                  "Finish with one line: DONE.")
         run_claude("poseo", prompt, cwd=proj, tools=EDIT_TOOLS, log=log_path(j), add_dirs=[SKILL],
                    run_key=f"job-{j['id']}")
     items = []

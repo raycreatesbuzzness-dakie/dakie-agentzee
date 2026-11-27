@@ -54,7 +54,7 @@ def delete(sid: str):
     bus.emit("kodah_sessions", sessions())
 
 
-def send(sid: str, text: str) -> dict:
+def send(sid: str, text: str, big: bool = False) -> dict:
     s = get(sid)
     if BUSY.get(sid):
         raise ValueError("Kodah is still working on the last message. Stop it first or wait.")
@@ -67,11 +67,11 @@ def send(sid: str, text: str) -> dict:
     BUSY[sid] = True
     bus.emit("kodah", {"session": sid, "event": "user", "message": msg})
     bus.emit("kodah_sessions", sessions())
-    threading.Thread(target=_run, args=(sid, text), daemon=True).start()
+    threading.Thread(target=_run, args=(sid, text, big), daemon=True).start()
     return msg
 
 
-def _run(sid: str, text: str):
+def _run(sid: str, text: str, big: bool = False):
     s = get(sid)
     reply = {"id": new_id(6), "role": "kodah", "text": "", "steps": [], "t": now()}
     set_status("kodah", "working", "Coding: " + s["title"][:40])
@@ -99,7 +99,8 @@ def _run(sid: str, text: str):
                                        "text": str(c.get("content"))[:300]})
 
     try:
-        r = run_claude("kodah", text, cwd=APP, tools=TOOLS, log=DIR / f"{sid}.log",
+        model = settings().get("kodah_big_model", "opus") if big else None   # None = Kodah's usual model
+        r = run_claude("kodah", text, cwd=APP, tools=TOOLS, log=DIR / f"{sid}.log", model=model,
                        add_dirs=[SKILL, DATA, PROJECTS], resume=s.get("claude_session"), on_event=on_event,
                        permission=settings().get("kodah_permission", "acceptEdits"), run_key=f"kodah-{sid}",
                        system_extra=("You are chatting with the owner inside the Agent-zee UI (localhost). The app code "
@@ -109,6 +110,7 @@ def _run(sid: str, text: str):
         if r["text"] and r["text"] not in reply["text"]:
             reply["text"] += ("\n\n" if reply["text"] else "") + r["text"]
         reply["cost"] = r.get("cost")
+        reply["model"] = model or settings()["models"].get("kodah", "sonnet")
         s = get(sid)
         s["claude_session"] = r.get("session_id") or s.get("claude_session")
         activity("kodah", f"Finished: {s['title'][:90]}", kind="published", ref=sid)

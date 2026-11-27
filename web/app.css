@@ -268,3 +268,7 @@ body.day {
 .banner.wf { background: #0f2416; border-color: #2c6b40; color: #b6f0c8; }
 .wfauto { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
 @media (max-width: 760px) { .banner.wf, .banner.gold, .banner.red { flex-wrap: wrap; } }
+.kbig { display: flex; gap: 6px; align-items: center; white-space: nowrap; margin-right: 6px; }
+.composer .row.nf { flex-wrap: wrap; gap: 8px; }
+.composer .row.nf > .small { flex: 1 1 240px; min-width: 0; }
+.composer .row.nf > .row.nf { flex-wrap: nowrap; margin-left: auto; }

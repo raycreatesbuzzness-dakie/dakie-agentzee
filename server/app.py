@@ -346,7 +346,7 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/kodah/sessions":
             return kodah.new(b.get("title") or "New session")
         if m := re.match(r"^/api/kodah/sessions/(\w+)/send$", p):
-            return kodah.send(m[1], b["text"])
+            return kodah.send(m[1], b["text"], big=bool(b.get("big")))
         if m := re.match(r"^/api/kodah/sessions/(\w+)/stop$", p):
             return {"stopped": kodah.stop(m[1])}
         if (m := re.match(r"^/api/kodah/sessions/(\w+)$", p)) and method == "DELETE":

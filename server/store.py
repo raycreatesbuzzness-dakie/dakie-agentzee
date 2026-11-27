@@ -119,8 +119,12 @@ DEFAULT_SETTINGS = {
         "cleanup": "dakie",
     },
     "takeover_min": 5,                 # "timed" gates: minutes you get before Dakie decides
-    "models": {"dakie": "sonnet", "lukie": "sonnet", "edith": "opus", "poseo": "sonnet",
-               "kodah": "opus", "jannet": "haiku"},
+    "models": {"dakie": "sonnet", "lukie": "sonnet", "edith": "sonnet", "poseo": "sonnet",
+               "kodah": "sonnet", "jannet": "haiku"},
+    # token saver: Opus only where judgment pays off. Edith's top 20 pick reads the whole stream;
+    # everything else (edit plans, SEO, reviews, everyday Kodah fixes) runs on the agent's model above.
+    "stage_models": {"top20": "opus"},
+    "kodah_big_model": "opus",         # Kodah uses this when you tick "Big change (Opus)" in the chat
     "claude_bin": "",                  # auto-detect when empty
     "notify": {"mac": True, "telegram": False, "whatsapp": False},
     "kodah_permission": "acceptEdits",

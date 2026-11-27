@@ -584,7 +584,7 @@ function brainUploadModal() {
 async function viewKodah(el) {
   el.innerHTML = `<div class="sess"><button class="btn gold" id="k-new" style="width:100%;justify-content:center">+ New session</button><div class="sub" style="margin-top:14px"><span>Sessions</span></div><div id="k-list"></div></div>
     <div class="chat"><div class="msgs" id="k-msgs"></div><div class="composer"><div id="k-banner"></div><textarea id="k-in" placeholder="Ask Kodah: “Add this feature…”, “Fix this issue…”, “Add another skill…”  (⌘/Ctrl + Enter to send)"></textarea>
-    <div class="row nf" style="margin-top:8px;justify-content:space-between"><span class="small muted">Kodah is Claude Code working on the Dakie Clips system. Your message is your approval for the change. Uses Claude credits.</span><div class="row nf"><button class="btn red sm hidden" id="k-stop">Stop</button><button class="btn gold" id="k-send">Send</button></div></div></div></div>`;
+    <div class="row nf" style="margin-top:8px;justify-content:space-between"><span class="small muted">Kodah is Claude Code working on the Dakie Clips system. Your message is your approval for the change. Uses Claude credits.</span><div class="row nf"><label class="small kbig" title="Kodah normally uses ${esc(S.st.settings.models.kodah)} to save usage. Tick this for big or tricky changes: it uses ${esc(S.st.settings.kodah_big_model || 'opus')} for this message."><input type="checkbox" id="k-big"> Big change (${esc(S.st.settings.kodah_big_model || 'opus')})</label><button class="btn red sm hidden" id="k-stop">Stop</button><button class="btn gold" id="k-send">Send</button></div></div></div></div>`;
   $('#k-new').onclick = async () => { const s = await api('/api/kodah/sessions', 'POST', {}); S.kodahSel = s.id; renderKodahList(); renderKodahChat(); $('#k-in').focus(); };
   $('#k-send').onclick = sendKodah;
   $('#k-in').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) sendKodah(); });
@@ -619,7 +619,9 @@ function liveHtml(live) {
 async function sendKodah() {
   const t = $('#k-in').value.trim(); if (!t) return;
   if (!S.kodahSel) { const s = await api('/api/kodah/sessions', 'POST', {}); S.kodahSel = s.id; }
-  await act(() => api(`/api/kodah/sessions/${S.kodahSel}/send`, 'POST', { text: t }));
+  const big = $('#k-big')?.checked || false;
+  await act(() => api(`/api/kodah/sessions/${S.kodahSel}/send`, 'POST', { text: t, big }));
+  if ($('#k-big')) $('#k-big').checked = false;          // Opus is per message: back to the usual model
   $('#k-in').value = ''; S.kodahLive[S.kodahSel] = { text: '', steps: [] }; renderKodahChat();
 }
 function onKodah(d) {
