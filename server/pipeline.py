@@ -19,7 +19,8 @@ from pathlib import Path
 import approvals
 import notify
 import research
-from agents import ClaudeError, extract_json, run_claude, say, set_status
+import agents
+from agents import ClaudeError, extract_json, is_limit, run_claude, say, set_status
 from store import (DATA, HOME, PROJECTS, SKILL, _lock, activity, bump, bus, new_id, now, ph_day,
                    read_json, settings, write_json)
 
@@ -97,18 +98,27 @@ def add_job(url: str, meta: dict | None = None, approved: bool = True) -> dict:
 
 
 def control(jid: str, action: str) -> dict:
+    """Per-stream buttons. pause: finish the current step, then hold. stop: stop the current step now
+    (it starts again from that step on continue). resume/continue: carry on. cancel: drop the stream."""
     j = job(jid)
     if not j:
         raise KeyError(jid)
     if action == "pause":
-        j = update(jid, status="paused")
-    elif action in ("resume", "start", "retry"):
-        j = update(jid, status="running", error=None)
+        j = update(jid, status="paused", paused_by="owner")
+        activity("owner", f"Paused “{j['title'][:60]}”: it holds after the current step", ref=jid)
+    elif action == "stop":
+        j = update(jid, status="paused", paused_by="owner", progress="")
+        if _current["job"] == jid:
+            _halt_current()
+        activity("owner", f"Stopped “{j['title'][:60]}”. Continue picks up from “{STAGE_LABEL.get(j['stage'])}”", ref=jid)
+    elif action in ("resume", "continue", "start", "retry"):
+        j = update(jid, status="running", error=None, paused_by=None)
+        activity("owner", f"Continued “{j['title'][:60]}”", ref=jid)
         _wake.set()
     elif action == "cancel":
         j = update(jid, status="cancelled")
         if _current["job"] == jid:
-            _kill_current()
+            _halt_current()
     elif action == "up":
         with _lock:
             all_ = jobs()
@@ -116,7 +126,84 @@ def control(jid: str, action: str) -> dict:
             if i > 0:
                 all_[i - 1], all_[i] = all_[i], all_[i - 1]
                 write_json(JOBS, all_)
+    else:
+        raise ValueError(f"unknown action {action}")
     return j
+
+
+# ---------------------------------------------------------------- whole-workflow switch
+WF = DATA / "workflow.json"
+LIMIT_RETRY_S = 3600          # limit hit but no reset time given: try again after an hour
+
+
+def workflow() -> dict:
+    return read_json(WF, None) or {"state": "running"}
+
+
+def _set_wf(w: dict):
+    write_json(WF, w)
+    bus.emit("workflow", w)
+
+
+def set_workflow(action: str, by: str = "owner", reason: str = "", resume_at: float | None = None) -> dict:
+    """pause: the current step finishes, then nothing new starts. stop: also stop the current step now
+    (it runs again on continue). continue: back to work. by = owner | limit."""
+    if action == "continue":
+        w = {"state": "running"}
+        _set_wf(w)
+        activity("owner" if by == "owner" else "dakie",
+                 "Workflow continued" + (" (Claude limit reset)" if by == "limit" else ""), kind="ok")
+        set_status("dakie", "working", "Supervising the team")
+        _wake.set()
+        return w
+    if action not in ("pause", "stop"):
+        raise ValueError(f"unknown action {action}")
+    w = {"state": "paused" if action == "pause" else "stopped", "by": by, "reason": reason,
+         "since": now(), "resume_at": resume_at}
+    _set_wf(w)
+    if action == "stop" and _current["job"]:
+        _halt_current()
+    if by == "owner":
+        activity("owner", "Workflow paused: the current step finishes, then the team waits" if action == "pause"
+                 else "Workflow stopped: the current step was stopped and runs again on Continue", kind="warn")
+    return w
+
+
+def _halt_current():
+    """Stop the running step on purpose (owner stop / limit): the job is not marked failed."""
+    _current["halted"] = True
+    _kill_current()
+    if _current["job"]:
+        agents.stop_run(f"job-{_current['job']}")
+
+
+def _hit_limit(agent: str, j: dict, stage: str, err) -> None:
+    """A usage limit stopped this step: stop the whole workflow, keep the stream where it is, tell the owner."""
+    resets = getattr(err, "resets_at", None)
+    auto = settings().get("limit_auto_resume", True)
+    retry = resets or (time.time() + LIMIT_RETRY_S)
+    w = set_workflow("stop", by="limit", reason=str(err)[:300], resume_at=retry if auto else None)
+    update(j["id"], progress="", error=None)
+    when = time.strftime("%I:%M %p", time.localtime(retry)).lstrip("0")
+    ph = time.strftime("%I:%M %p", time.gmtime(retry + 8 * 3600)).lstrip("0")
+    tail = (f"I'll continue by myself at {ph} PH" + ("" if resets else " (reset time unknown, I'll just try again)")
+            if auto else "Press Continue on the Workflow page when it resets")
+    msg = f"Usage limit reached at “{STAGE_LABEL.get(stage)}” of “{j['title'][:60]}”. Workflow stopped. {tail}."
+    set_status(agent, "idle", "Paused: usage limit")
+    set_status("dakie", "idle", "Workflow stopped: usage limit")
+    activity("dakie", msg, kind="warn", ref=j["id"])
+    try:
+        notify.send("⏸ Agent-zee stopped: usage limit", msg + f"\n\n{str(err)[:200]}")
+    except Exception:  # noqa: BLE001
+        traceback.print_exc()
+    print(f"limit: {msg} ({when} local)")
+    return w
+
+
+def _limit_resume_due() -> bool:
+    w = workflow()
+    return w.get("state") != "running" and w.get("by") == "limit" and bool(w.get("resume_at")) \
+        and time.time() >= w["resume_at"]
 
 
 STOPPING = threading.Event()   # set while the server shuts down / restarts
@@ -924,6 +1011,8 @@ approvals.HANDLERS["cleanup"] = on_cleanup
 
 # ---------------------------------------------------------------- worker (one stream at a time)
 def _next_job():
+    if workflow().get("state") != "running":
+        return None
     for j in jobs():
         if j["status"] == "running" and j["stage"] in RUNNERS:
             return j
@@ -933,6 +1022,8 @@ def _next_job():
 def worker():
     # resume: a job that was mid-stage when the server stopped simply re-runs that stage (each stage is idempotent)
     while True:
+        if _limit_resume_due():
+            set_workflow("continue", by="limit")
         j = _next_job()
         if not j:
             for a in ("edith", "poseo"):
@@ -944,6 +1035,7 @@ def worker():
             continue
         stage = j["stage"]
         _current["job"] = j["id"]
+        _current["halted"] = False
         agent = STAGE_AGENT.get(stage, "edith")
         try:
             nxt = RUNNERS[stage](j)
@@ -953,8 +1045,9 @@ def worker():
                 update(j["id"], status="waiting")
             else:
                 x = job(j["id"])
-                if x["status"] == "running":
-                    update(j["id"], stage=nxt, status="done" if nxt == "done" else "running",
+                if x["status"] in ("running", "paused"):     # paused mid-step: keep the finished step, stay paused
+                    keep = x["status"] == "paused" and nxt != "done"
+                    update(j["id"], stage=nxt, status="paused" if keep else "done" if nxt == "done" else "running",
                            history=x["history"] + [{"stage": stage, "t": now()}])
                     if nxt == "done":
                         activity("dakie", f"Stream finished: “{x['title'][:60]}” 🎉", kind="published", ref=j["id"])
@@ -963,6 +1056,14 @@ def worker():
             if STOPPING.is_set():          # we killed it ourselves for a restart: resume later, not a failure
                 print(f"job {j['id']}: stage {stage} interrupted by server stop; it resumes on next start")
                 return
+            x = job(j["id"])
+            if _current.get("halted") or (x and x["status"] in ("paused", "cancelled")):
+                print(f"job {j['id']}: stage {stage} stopped on purpose; it runs again on Continue")
+                set_status(agent, "idle", "Stopped by you" if workflow().get("by") != "limit" else "Paused: usage limit")
+                continue
+            if is_limit(e):
+                _hit_limit(agent, j, stage, e)
+                continue
             traceback.print_exc()
             msg = str(e)[:500]
             x = job(j["id"])

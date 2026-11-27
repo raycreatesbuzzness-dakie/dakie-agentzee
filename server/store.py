@@ -105,7 +105,8 @@ DEFAULT_SETTINGS = {
     "max_views": 20_000_000,
     "min_duration_min": 60,
     "max_duration_min": 360,           # skip longer streams (transcripts get too long for Edith); 0 = no limit
-    "english_only": True,              # Lukie only picks English-language streams (captions are English only)
+    "english_only": True,
+    "limit_auto_resume": True,         # after a usage limit stops the workflow, continue by itself when it resets              # Lukie only picks English-language streams (captions are English only)
     "allow_yellow_rights": True,
     "max_revisions": 2,
     "weekly_insights": True,           # Lukie studies viral Shorts weekly (small Claude cost)

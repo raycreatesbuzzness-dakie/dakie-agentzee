@@ -89,6 +89,7 @@ function onEvent({ type, data }) {
   else if (type === 'agents') { st.agents = data.map((a) => ({ ...a, live: agentById(a.id)?.live || a.live })); S.office?.sync(st.agents); soon(renderSides); if (S.view === 'agents') soon(render); }
   else if (type === 'stats') { st.stats = data; refreshSummary(); }
   else if (type === 'settings') { st.settings = data; }
+  else if (type === 'workflow') { st.workflow = data; if (S.view === 'workflow') soon(render, 200); }
   else if (type === 'brain') { if (S.view === 'brain') loadBrain(); }
   else if (type === 'kodah') onKodah(data);
   else if (type === 'kodah_sessions') { st.kodah = data; badges(); if (S.view === 'kodah') renderKodahList(); }
@@ -307,6 +308,7 @@ async function viewWorkflow(el) {
   const pct = Math.min(100, Math.round(100 * (t.clips_edited || 0) / (t.target || 50)));
   el.innerHTML = `<h1>Workflow</h1><p class="lead">Lukie finds streams → Dakie approves → Edith clips (one stream at a time) → Dakie reviews → Poseo writes & publishes → Jannet cleans up.</p>
   ${claudeBanner()}
+  ${workflowBar()}
   <div class="grid3">
     <div class="tile"><b>${t.clips_edited || 0} / ${t.target || 50}</b><span>clips edited today</span><div class="bar" style="margin-top:8px"><i style="width:${pct}%"></i></div></div>
     <div class="tile"><b>${t.posts || 0}</b><span>posts live today ${Object.entries(t.by_platform || {}).map(([k, v]) => `· ${k} ${v}`).join(' ')}</span></div>
@@ -325,9 +327,18 @@ async function viewWorkflow(el) {
   $('#runr').onclick = () => act(() => api('/api/research/run', 'POST', {}), 'Lukie is searching… (a few minutes)').then(() => { S.research = null; });
   $('#runc').onclick = () => act(() => api('/api/cleanup/run', 'POST', {}), 'Jannet is checking').then(() => { S.cleanup = null; });
   $('#addb').onclick = async () => { const u = $('#addurl').value.trim(); if (!u) return; await act(() => api('/api/jobs', 'POST', { url: u }), 'Added. Edith will start when it is its turn.'); $('#addurl').value = ''; };
+  $$('[data-wf]', el).forEach((b) => b.addEventListener('click', async () => {
+    const a = b.dataset.wf;
+    if (a === 'stop' && !confirm('Stop the whole workflow now? The step that is running stops and starts again from that step when you press Continue.')) return;
+    const w = await act(() => api(`/api/workflow/${a}`, 'POST', {}), { pause: 'Paused: the current step finishes, then the team waits.', stop: 'Stopped.', continue: 'Back to work.' }[a]);
+    S.st.workflow = w; viewWorkflow(el);
+  }));
+  const la = $('#wf-auto', el);
+  if (la) la.onchange = async () => { S.st.settings = await act(() => api('/api/settings', 'POST', { limit_auto_resume: la.checked }), la.checked ? 'Will continue by itself when the limit resets.' : 'Will wait for you to press Continue.'); };
   $$('[data-jact]', el).forEach((b) => b.addEventListener('click', async () => {
     const [id, a] = b.dataset.jact.split(':');
     if (a === 'cancel' && !confirm('Cancel this stream? Files already made stay on disk.')) return;
+    if (a === 'stop' && !confirm('Stop this stream now? The current step stops and starts again from that step when you press Continue.')) return;
     if (a === 'log') { S.logs[id] = S.logs[id] ? null : (await api(`/api/jobs/${id}/log`)).log; return viewWorkflow(el); }
     if (a === 'approval') return openApproval(b.dataset.ap);
     await act(() => api(`/api/jobs/${id}/${a}`, 'POST', {}));
@@ -381,10 +392,25 @@ function jobCard(j) {
   return `<div class="job"><div class="jh"><div class="t1"><b>${esc(j.title)}</b> ${stat}<div class="small muted">${esc(j.channel)} · ${M(j.views)} views · ${esc(S.st.stage_labels[j.stage] || j.stage)}${j.progress ? ' · ' + esc(j.progress) : ''}${j.published ? ` · ${j.published} uploads` : ''}</div>
     ${j.error ? `<div class="err small" style="margin-top:4px">${esc(j.error)}</div>` : ''}</div>
     <div class="row nf">${j.waiting && j.status === 'waiting' ? `<button class="btn sm gold" data-jact="${j.id}:approval" data-ap="${j.waiting}">Review</button>` : ''}
-    ${j.status === 'running' ? `<button class="btn sm" data-jact="${j.id}:pause">Pause</button>` : ''}${j.status === 'paused' ? `<button class="btn sm gold" data-jact="${j.id}:resume">Start</button>` : ''}${j.status === 'failed' ? `<button class="btn sm gold" data-jact="${j.id}:retry">Retry</button>` : ''}
+    ${['running', 'waiting'].includes(j.status) ? `<button class="btn sm" data-jact="${j.id}:pause" title="Finish the current step, then hold">⏸ Pause</button>` : ''}${j.status === 'running' ? `<button class="btn sm" data-jact="${j.id}:stop" title="Stop the current step now">⏹ Stop</button>` : ''}${j.status === 'paused' ? `<button class="btn sm gold" data-jact="${j.id}:resume" title="Carry on from ${esc(S.st.stage_labels[j.stage] || j.stage)}">▶ Continue</button>` : ''}${j.status === 'failed' ? `<button class="btn sm gold" data-jact="${j.id}:retry">Retry</button>` : ''}
     <button class="btn sm" data-jact="${j.id}:log">Log</button>${!['done', 'cancelled'].includes(j.status) ? `<button class="btn sm" data-jact="${j.id}:up" title="Move up">↑</button><button class="btn sm red" data-jact="${j.id}:cancel">✕</button>` : ''}</div></div>
     <div class="steps">${stages.map((s, k) => `<i title="${esc(S.st.stage_labels[s])}" class="${j.status === 'done' || k < idx ? 'd' : k === idx ? (j.status === 'failed' ? 'x' : 'c') : ''}"></i>`).join('')}</div>
     ${S.logs[j.id] ? `<div class="logbox">${esc(S.logs[j.id])}</div>` : ''}</div>`;
+}
+function workflowBar() {
+  const w = S.st.workflow || { state: 'running' }; const on = S.st.settings.limit_auto_resume !== false;
+  const t = (x) => x ? new Intl.DateTimeFormat('en-US', { timeZone: PH, hour: 'numeric', minute: '2-digit', weekday: 'short' }).format(new Date(x * 1000)) + ' PH' : '';
+  const auto = `<label class="small wfauto"><input type="checkbox" id="wf-auto" ${on ? 'checked' : ''}> Continue by itself when a limit resets</label>`;
+  if (w.state === 'running') {
+    return `<div class="banner wf"><b>▶ Workflow running</b><span class="grow small muted">Pause lets the current step finish; Stop ends it now. If Claude's usage limit is reached, the workflow stops by itself.</span>${auto}
+      <button class="btn sm" data-wf="pause">⏸ Pause all</button><button class="btn sm red" data-wf="stop">⏹ Stop all</button></div>`;
+  }
+  const lim = w.by === 'limit';
+  const head = lim ? '⛔ Stopped: usage limit reached' : w.state === 'paused' ? '⏸ Workflow paused by you' : '⏹ Workflow stopped by you';
+  const why = lim ? `${esc(w.reason || '')}${w.resume_at ? ` · <b>continues by itself at ${t(w.resume_at)}</b>` : ' · press Continue when the limit resets'}`
+    : w.state === 'paused' ? 'The current step finishes, then the team waits for you.' : 'Nothing runs until you press Continue. The stopped step starts again from where it was.';
+  return `<div class="banner ${lim ? 'red' : 'gold'}"><b>${head}</b><span class="grow small">${why}${w.since ? ` · since ${t(w.since)}` : ''}</span>${lim ? auto : ''}
+    ${w.state === 'paused' ? '<button class="btn sm red" data-wf="stop">⏹ Stop now</button>' : ''}<button class="btn sm gold" data-wf="continue">▶ Continue</button></div>`;
 }
 function claudeBanner() {
   const c = S.st.claude || {};

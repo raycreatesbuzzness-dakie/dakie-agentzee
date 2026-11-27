@@ -263,3 +263,8 @@ body.day {
 
 .pcopy{border:1px solid var(--line,#333);border-radius:8px;padding:8px;margin:4px 0}
 .pcopy .small.muted{margin-top:6px}
+
+/* workflow switch */
+.banner.wf { background: #0f2416; border-color: #2c6b40; color: #b6f0c8; }
+.wfauto { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+@media (max-width: 760px) { .banner.wf, .banner.gold, .banner.red { flex-wrap: wrap; } }

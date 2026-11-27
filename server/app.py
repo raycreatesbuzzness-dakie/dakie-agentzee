@@ -62,7 +62,7 @@ def state() -> dict:
     sec = secrets()
     return {
         "agents": agents.roster(), "settings": s, "now": now(), "ph": ph_now().isoformat(),
-        "approvals": approvals.listing("pending"), "jobs": pipeline.jobs()[-60:],
+        "approvals": approvals.listing("pending"), "jobs": pipeline.jobs()[-60:], "workflow": pipeline.workflow(),
         "stage_labels": pipeline.STAGE_LABEL, "stages": pipeline.STAGES,
         "activity": recent_activity(120), "today": scheduler.summary(), "stats": today_stats(),
         "claude": agents.claude_status(), "kodah": kodah.sessions(), "engine": engine_info(),
@@ -329,6 +329,8 @@ class H(BaseHTTPRequestHandler):
         # jobs
         if p == "/api/jobs":
             return pipeline.add_job(b["url"], {"title": b.get("title")}, approved=b.get("start", True))
+        if m := re.match(r"^/api/workflow/(pause|stop|continue)$", p):
+            return pipeline.set_workflow(m[1], by="owner")
         if m := re.match(r"^/api/jobs/(\w+)/(\w+)$", p):
             return pipeline.control(m[1], m[2])
         if p == "/api/research/run":

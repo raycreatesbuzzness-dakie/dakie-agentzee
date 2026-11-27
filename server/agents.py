@@ -330,6 +330,54 @@ class ClaudeError(RuntimeError):
     pass
 
 
+# Claude plan usage limits ("5-hour limit reached · resets 3pm", "usage limit reached|1764212400", …)
+# and API quota errors. When one shows up, the workflow stops itself instead of failing the stream.
+LIMIT_RE = re.compile(r"usage limit|limit reached|hit your (usage )?limit|rate[_ -]?limit|out of extra usage|"
+                      r"weekly limit|5-hour limit|quota exceeded|quotaExceeded|credit balance is too low", re.I)
+
+
+class LimitError(ClaudeError):
+    """Claude (or a platform) said a usage limit is reached. resets_at: epoch seconds when known."""
+
+    def __init__(self, msg: str, resets_at: float | None = None):
+        super().__init__(msg)
+        self.resets_at = resets_at
+
+
+def is_limit(err) -> bool:
+    return isinstance(err, LimitError) or bool(LIMIT_RE.search(str(err)))
+
+
+def limit_reset_time(text: str, info: dict | None = None) -> float | None:
+    """When the limit resets, from the rate-limit event or the message text; None if unknown."""
+    info = info or {}
+    for k in ("resetsAt", "resets_at", "reset_at"):
+        v = info.get(k)
+        if isinstance(v, (int, float)) and v > 1e9:
+            return float(v / 1000 if v > 1e12 else v)
+    if m := re.search(r"\|(\d{10})\b", text or ""):
+        return float(m[1])
+    m = re.search(r"resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s*\(([\w/+-]+)\))?", text or "", re.I)
+    if not m:
+        return None
+    import datetime as dt
+    from zoneinfo import ZoneInfo
+    try:
+        tz = ZoneInfo(m[4]) if m[4] else None
+    except Exception:  # noqa: BLE001
+        tz = None
+    h, mi = int(m[1]), int(m[2] or 0)
+    if m[3]:
+        h = h % 12 + (12 if m[3].lower() == "pm" else 0)
+    if h > 23 or mi > 59:
+        return None
+    cur = dt.datetime.now(tz).astimezone(tz) if tz else dt.datetime.now().astimezone()
+    t = cur.replace(hour=h, minute=mi, second=0, microsecond=0)
+    if t <= cur:
+        t += dt.timedelta(days=1)
+    return t.timestamp()
+
+
 def run_claude(aid: str, prompt: str, *, cwd: Path, tools: list[str], log: Path,
                model: str | None = None, add_dirs: list[Path] = (), resume: str | None = None,
                permission: str = "acceptEdits", on_event=None, run_key: str | None = None,
@@ -356,6 +404,7 @@ def run_claude(aid: str, prompt: str, *, cwd: Path, tools: list[str], log: Path,
         cmd += ["--resume", resume]
     log.parent.mkdir(parents=True, exist_ok=True)
     out = {"text": "", "session_id": resume, "cost": 0.0, "turns": 0, "is_error": False}
+    rate, raw_tail = {}, []                       # last rate-limit info, last non-JSON lines (errors)
     with open(log, "a") as lf:
         lf.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} {aid} ({model})\n{prompt[:4000]}\n-----\n")
         p = subprocess.Popen(cmd, cwd=str(cwd), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -373,7 +422,12 @@ def run_claude(aid: str, prompt: str, *, cwd: Path, tools: list[str], log: Path,
                 try:
                     ev = json.loads(line)
                 except json.JSONDecodeError:
+                    raw_tail = (raw_tail + [line.strip()])[-20:]
                     continue
+                if not isinstance(ev, dict):
+                    continue
+                if ev.get("type") == "rate_limit_event":
+                    rate = ev.get("rate_limit_info") or ev.get("info") or {}
                 if ev.get("type") == "system" and ev.get("session_id"):
                     out["session_id"] = ev["session_id"]
                 if ev.get("type") == "result":
@@ -388,6 +442,12 @@ def run_claude(aid: str, prompt: str, *, cwd: Path, tools: list[str], log: Path,
         finally:
             timer.cancel()
             RUNNING.pop(key, None)
+    failed = out["is_error"] or (p.returncode not in (0, None) and not out["text"])
+    said = out["text"] + "\n" + "\n".join(raw_tail)
+    if failed and (LIMIT_RE.search(said) or rate.get("status") == "rejected"):
+        msg = (out["text"] or next((x for x in reversed(raw_tail) if LIMIT_RE.search(x)), "") or
+               "Claude usage limit reached")[:400]
+        raise LimitError(msg, limit_reset_time(said, rate))
     if p.returncode not in (0, None) and not out["text"]:
         raise ClaudeError(f"Claude exited with code {p.returncode} (see {log.name})")
     if out["is_error"]:
