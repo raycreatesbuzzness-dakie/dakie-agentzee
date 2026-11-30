@@ -360,8 +360,10 @@ def st_top20(j):
                   f"Do Phase 2, steps 2–5, of {SKILL}/SKILL.md for this project. The scan and "
                   "`dakie candidates` are already done: read analysis/candidates.md in full, skim the transcript in "
                   f"~1 h chunks with `dakie text {proj} <from> <to> --compact 60`, read promising windows closely, and "
-                  "pick the TOP 20 non-overlapping moments of the whole stream (20–30 s each, hook in the first 3 s, "
-                  "payoff before the end; favour the funniest moments and strongest reactions).\n"
+                  "pick the TOP 20 non-overlapping moments of the whole stream (10–35 s each, set by the moment; hook in the "
+                  "first second, payoff before the end). v3 format: the streamer's face is half the screen, so favour "
+                  "moments with a clear emotion on the face (shock, laughing, rage, hype, heartbreak) and story beats "
+                  "(the game surprising them, a twist, a fail, a win, a first time) over random chaos.\n"
                   "Save analysis/top20.json as a JSON list of {rank, start, end, start_ts, end_ts, title, what_happens, "
                   "why, hook, music_risk} with start/end in seconds, rank 1 = strongest.\n"
                   "Do not prepare, render or ask questions; the Agent-zee engine handles approvals. "
@@ -453,7 +455,7 @@ def st_render(j):
                       "press": (read_json(d / "render.json", {}) or {}).get("press_file", "")})
     activity("edith", f"Finished editing {n} clips for “{j['title'][:50]}”", ref=j["id"])
     a = approvals.request("final_clips", "edith", f"{n} finished clips: {j['title'][:60]}",
-                          f"Review the {n} edited clips (layout, captions, title box, press window).",
+                          f"Review the {n} edited clips (layout, punch words, punchline, crop).",
                           {"clips": clips, "project": proj.name}, job=j["id"])
     update(j["id"], waiting=a["id"], progress="")
     return "WAIT"
@@ -700,10 +702,10 @@ def review_clips(a):
     sheets = "\n".join(f"- clip {c['n']} ({c['duration']} s): {clip_dir(proj, c['n']) / 'qa.jpg'}  title: {c['title']}"
                        for c in p["clips"])
     final_round = j["revisions"] >= settings()["max_revisions"]
-    prompt = (f"Review Edith's finished clips. Each QA sheet shows 3 frames (≈1 s, middle, end−5 s) of a 1080×1920 clip:\n"
+    prompt = (f"Review Edith's finished clips. Each QA sheet shows 3 frames (≈1 s, middle, end−5 s) of a vertical clip (webcam top, gameplay bottom):\n"
               f"{sheets}\n\nRead every image. Send a clip back only for a clear defect: the top panel shows game UI or an "
-              "empty room instead of the streamer, captions overflow or overlap the title, the title box is more than "
-              "2 lines or cut off, the press window covers the key action, black/frozen frames, or duration outside 20–30 s."
+              "empty room instead of the streamer, the punch words or punchline are cut off, unreadable or cover the face, "
+              "the ending punchline is missing, the gameplay crop cuts the action, black/frozen frames, or duration outside 10–35 s."
               + (" This is the final round: approve unless a clip is unusable." if final_round else "") +
               '\nReply ONLY with JSON: {"revise": {"<clip number>": "<one concrete fix>"}, "note": "one sentence to Edith"} '
               "(empty revise object when all are fine).")

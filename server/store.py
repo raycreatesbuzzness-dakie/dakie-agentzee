@@ -99,7 +99,7 @@ DEFAULT_SETTINGS = {
     "report_time": "21:00",
     "cleanup_time": "23:00",
     "weekly_day": 6,                   # 0=Mon .. 6=Sun
-    "links_per_day": 5,
+    "links_per_day": 2,                # streams Lukie finds a day (owner: 2, set 2026-11-30)
     "clips_per_stream": 10,
     "min_views": 5_000_000,
     "max_views": 20_000_000,

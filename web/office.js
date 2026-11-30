@@ -331,6 +331,7 @@ export class Office {
   resize() {
     const w = this.el.clientWidth || 800, h = this.el.clientHeight || 600;
     this.renderer.setSize(w, h); this.aspect = w / h; this._applyCam();
+    this.renderer.render(this.scene, this.camera); // setSize clears the canvas; redraw now so panel dragging doesn't flicker
   }
   _applyCam() {
     const span = 128 / this.zoom;

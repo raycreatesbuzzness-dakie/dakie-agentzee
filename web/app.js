@@ -124,6 +124,7 @@ function render() {
 function buildOffice(root) {
   root.innerHTML = `
   <aside class="pane" id="left"></aside>
+  <div class="rz" data-side="left" role="separator" aria-orientation="vertical" aria-label="Resize left panel" tabindex="0" title="Drag to resize · double-click to reset"></div>
   <section class="scene" id="scene"><div class="ov" id="ov"></div>
     <div class="chips"><span class="chip"><i class="dot" style="background:var(--ok)"></i>Live · Agent HQ tower</span><span class="chip">5 floors · 1 elevator</span></div>
     <div class="today" id="todaybox"></div>
@@ -141,7 +142,9 @@ function buildOffice(root) {
       <button data-t="walk" class="walk"><svg viewBox="0 0 24 24"><circle cx="13" cy="4" r="2"/><path d="M10 21l2-6 3 3v3M9 10l3-3 3 3 3 1M12 7l-1 5"/></svg><span id="walkl">Walk in</span></button>
     </div>
   </section>
+  <div class="rz" data-side="right" role="separator" aria-orientation="vertical" aria-label="Resize right panel" tabindex="0" title="Drag to resize · double-click to reset"></div>
   <aside class="pane" id="right"></aside>`;
+  setupResizers(root);
   const sc = $('#scene');
   S.office = new Office(sc, $('#ov'), {
     onPick: (id) => { S.sel = id; S.featured = id; renderSides(); },
@@ -162,6 +165,57 @@ function buildOffice(root) {
     if (t === 'snap') { const a = document.createElement('a'); a.href = o.snapshot(); a.download = `agent-zee-${Date.now()}.png`; a.click(); }
     if (t === 'walk') { const on = o.walkIn(S.sel || 'dakie'); $('#walkl').textContent = on ? 'Walk out' : 'Walk in'; }
   });
+}
+
+// Side-panel resizing. Widths are remembered in this browser; the 3D scene always keeps MIN_SCENE px.
+function setupResizers(root) {
+  const KEY = 'az.office.panels', MIN_PANE = 240, MIN_SCENE = 360, HANDLES = 16;
+  const VAR = { left: '--lw', right: '--rw' };
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* storage blocked or bad value */ }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* not remembered */ } };
+  const width = (side) => $('#' + side, root).offsetWidth;
+  const room = () => root.clientWidth - HANDLES - MIN_SCENE; // space the two panels may share
+  const set = (side, w) => root.style.setProperty(VAR[side], w + 'px');
+  const stacked = matchMedia('(max-width: 980px)'); // phone layout: one column, no handles
+
+  // Re-apply saved widths, shrinking them if the window got too small (the saved choice is kept).
+  function apply() {
+    if (!root.clientWidth || stacked.matches) return;
+    for (const side in VAR) saved[side] ? set(side, saved[side]) : root.style.removeProperty(VAR[side]);
+    let l = width('left'), r = width('right');
+    if (l + r <= room()) return;
+    r = Math.max(MIN_PANE, room() - l); set('right', r);
+    l = Math.max(MIN_PANE, Math.min(l, room() - r)); set('left', l);
+  }
+  function resizeTo(side, w) {
+    const max = room() - width(side === 'left' ? 'right' : 'left');
+    saved[side] = Math.round(Math.max(MIN_PANE, Math.min(w, max))); set(side, saved[side]);
+  }
+
+  for (const h of root.querySelectorAll('.rz')) {
+    const side = h.dataset.side, dir = side === 'left' ? 1 : -1; // dragging right grows the left panel, shrinks the right one
+    let start = null;
+    h.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault(); h.setPointerCapture(e.pointerId);
+      start = { x: e.clientX, w: width(side), moved: false };
+      h.classList.add('drag'); document.body.classList.add('resizing');
+    });
+    h.addEventListener('pointermove', (e) => {
+      if (!start || (!start.moved && e.clientX === start.x)) return;
+      start.moved = true; resizeTo(side, start.w + dir * (e.clientX - start.x));
+    });
+    h.addEventListener('lostpointercapture', () => {
+      if (start?.moved) save();
+      start = null; h.classList.remove('drag'); document.body.classList.remove('resizing');
+    });
+    h.addEventListener('dblclick', () => { delete saved[side]; save(); apply(); });
+    h.addEventListener('keydown', (e) => {
+      const step = { ArrowLeft: -16, ArrowRight: 16 }[e.key]; if (!step) return;
+      e.preventDefault(); resizeTo(side, width(side) + dir * step); save();
+    });
+  }
+  new ResizeObserver(apply).observe(root);
 }
 
 function agentStat(id) {
@@ -198,7 +252,7 @@ function renderSides() {
   const kpi = {
     dakie: [[st.approvals.length, 'need you'], [agentStat('dakie').split(' ')[0], 'approved'], [st.agents.length, 'agents online']],
     lukie: [[t.streams_found || 0, 'streams found'], [(st.jobs || []).filter((j) => j.day === t.day).length, 'links today'], [st.settings.links_per_day, 'daily goal']],
-    edith: [[t.clips_edited || 0, 'clips today'], [t.target || 50, 'daily target'], [(st.jobs || []).filter((j) => ['running', 'waiting'].includes(j.status)).length, 'streams active']],
+    edith: [[t.clips_edited || 0, 'clips today'], [t.target || 20, 'daily target'], [(st.jobs || []).filter((j) => ['running', 'waiting'].includes(j.status)).length, 'streams active']],
     poseo: [[t.posts || 0, 'posts today'], [Object.keys(t.by_platform || {}).length, 'platforms'], [st.approvals.filter((a) => a.agent === 'poseo').length, 'awaiting OK']],
     kodah: [[(st.kodah || []).length, 'sessions'], [(st.kodah || []).filter((s) => s.busy).length, 'working now'], [st.approvals.filter((a) => a.kind === 'system_change').length, 'fix requests']],
     jannet: [[t.storage_freed_gb || 0, 'GB freed'], [st.approvals.filter((a) => a.kind === 'cleanup').length, 'awaiting OK'], ['24/7', 'on duty']],
@@ -305,12 +359,12 @@ async function viewWorkflow(el) {
   if (!S.research) api('/api/research/latest').then((r) => { S.research = r; if (S.view === 'workflow') viewWorkflow(el); });
   if (!S.cleanup) api('/api/cleanup').then((r) => { S.cleanup = r; if (S.view === 'workflow') viewWorkflow(el); });
   const jobs = [...st.jobs].reverse(); const active = jobs.filter((j) => !['done', 'cancelled'].includes(j.status)); const past = jobs.filter((j) => ['done', 'cancelled'].includes(j.status)).slice(0, 15);
-  const pct = Math.min(100, Math.round(100 * (t.clips_edited || 0) / (t.target || 50)));
+  const pct = Math.min(100, Math.round(100 * (t.clips_edited || 0) / (t.target || 20)));
   el.innerHTML = `<h1>Workflow</h1><p class="lead">Lukie finds streams → Dakie approves → Edith clips (one stream at a time) → Dakie reviews → Poseo writes & publishes → Jannet cleans up.</p>
   ${claudeBanner()}
   ${workflowBar()}
   <div class="grid3">
-    <div class="tile"><b>${t.clips_edited || 0} / ${t.target || 50}</b><span>clips edited today</span><div class="bar" style="margin-top:8px"><i style="width:${pct}%"></i></div></div>
+    <div class="tile"><b>${t.clips_edited || 0} / ${t.target || 20}</b><span>clips edited today</span><div class="bar" style="margin-top:8px"><i style="width:${pct}%"></i></div></div>
     <div class="tile"><b>${t.posts || 0}</b><span>posts live today ${Object.entries(t.by_platform || {}).map(([k, v]) => `· ${k} ${v}`).join(' ')}</span></div>
     <div class="tile"><b>${active.length}</b><span>streams in the queue · autopilot ${st.settings.autopilot ? 'ON' : 'OFF'} (research ${st.settings.research_time} PH)</span></div>
   </div><br>
@@ -641,7 +695,7 @@ async function viewEdith(el) {
   const r = await api('/api/edith');
   if (S.view !== 'edith') return;
   const t = r.totals, ed = agentById('edith') || {}, live = ed.live || {};
-  const target = S.st.today?.target || 50;
+  const target = S.st.today?.target || 20;
   const pct = (a, b) => b ? Math.min(100, Math.round(a / b * 100)) : 0;
   const stageCell = (c, k) => `<td class="ec ${c[k] ? 'on' : ''}" title="${esc(k)}">${c[k] ? '✓' : '·'}</td>`;
   const proj = (p) => {

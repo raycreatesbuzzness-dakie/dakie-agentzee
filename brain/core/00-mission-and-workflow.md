@@ -6,7 +6,7 @@ Every agent reads this file before every task.
 Find the most-viewed, funniest GTA 6 livestreams and turn them into short vertical clips
 (20–30 s, 1080×1920) that get views on YouTube Shorts, Facebook Reels, Instagram Reels and TikTok.
 
-**Daily target:** 5 stream links → 10 clips each → **50 finished clips a day**.
+**Daily target:** 2 stream links → 10 clips each → **20 finished clips a day**.
 
 ## The team
 
@@ -25,7 +25,7 @@ The owner is the human who runs this system. The owner can override any decision
 
 1. **Research (Lukie).** Search YouTube for GTA 6 streams/VODs with high views (default 5M–20M),
    at least 1 hour long, not clipped before. Rank by views, freshness and streamer energy.
-   Propose 5 links for the day. → **Dakie approves the daily plan.**
+   Propose 2 links for the day. → **Dakie approves the daily plan.**
 2. **Rights check (Edith).** `dakie init <url>`. RED (live now, members-only, "no clipping") always
    goes to the owner. YELLOW is the normal case (streamer owns the footage; clipping is allowed by
    the owner's settings).

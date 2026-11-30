@@ -11,7 +11,7 @@ Two repos, one workflow:
 | Repo | What it is | You use it to… |
 |---|---|---|
 | [**dakie-clips**](https://github.com/raycreatesbuzzness-dakie/dakie-clips) | The clipping **engine**: a Claude Code skill + `dakie` CLI (rights check, scan, top 20, edit, render, SEO, publish) | Clip one stream by hand: `dakie_clips <url>` in Claude Code |
-| [**dakie-agentzee**](https://github.com/raycreatesbuzzness-dakie/dakie-agentzee) (this repo) | The **team**: agents, approvals, BRAIN, scheduler, reports and the 3D office that drive the engine | Run the whole daily workflow (5 streams → 50 clips) on autopilot with approvals |
+| [**dakie-agentzee**](https://github.com/raycreatesbuzzness-dakie/dakie-agentzee) (this repo) | The **team**: agents, approvals, BRAIN, scheduler, reports and the 3D office that drive the engine | Run the whole daily workflow (2 streams → 20 clips) on autopilot with approvals |
 
 ```
             you (approvals: web UI · Telegram · WhatsApp)
@@ -37,7 +37,7 @@ Test: `python3 tests/test_takeover.py`.
 | Agent | Role | Job |
 |---|---|---|
 | **DAKIE** | Manager | Approves every step, escalates to you, daily/weekly reports, weekly meeting |
-| **LUKIE** | Researcher | 5 high-view GTA 6 streams a day; weekly viral-Shorts insights |
+| **LUKIE** | Researcher | 2 high-view GTA 6 streams a day; weekly viral-Shorts insights |
 | **EDITH** | Editor | Top 20 moments, edits and renders 10 clips per stream, one stream at a time |
 | **POSEO** | Publisher | Titles, captions, hashtags, SEO; publish plan; posting |
 | **KODAH** | System Builder | Claude Code inside the app: chat with him to change either repo |

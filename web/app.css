@@ -42,7 +42,12 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 main { flex: 1; min-width: 0; overflow: hidden; position: relative; }
 
 /* office layout */
-.office { display: grid; grid-template-columns: 320px 1fr 360px; grid-template-rows: minmax(0, 1fr); height: 100%; }
+.office { --lw: 320px; --rw: 360px; display: grid; grid-template-columns: var(--lw) 8px minmax(0, 1fr) 8px var(--rw); grid-template-rows: minmax(0, 1fr); height: 100%; }
+/* drag handles between the side panels and the 3D scene */
+.rz { position: relative; background: var(--panel); cursor: col-resize; touch-action: none; user-select: none; outline: none; }
+.rz::after { content: ''; position: absolute; left: 2px; top: 50%; width: 4px; height: 44px; margin-top: -22px; border-radius: 2px; background: var(--muted); opacity: .45; transition: height .15s, opacity .15s, background-color .15s; }
+.rz:hover::after, .rz:focus-visible::after, .rz.drag::after { background: var(--gold); opacity: 1; height: 72px; margin-top: -36px; }
+body.resizing, body.resizing * { cursor: col-resize !important; user-select: none !important; }
 .pane { background: var(--panel); overflow-y: auto; padding: 16px; }
 .pane::-webkit-scrollbar, .scroll::-webkit-scrollbar { width: 8px; } .pane::-webkit-scrollbar-thumb, .scroll::-webkit-scrollbar-thumb { background: #2a2922; border-radius: 4px; }
 .ph { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
@@ -69,7 +74,8 @@ main { flex: 1; min-width: 0; overflow: hidden; position: relative; }
 .acard .fl { text-align: right; font-family: var(--mono); font-size: 12px; color: var(--muted); } .fl b { color: var(--fg); display: block; }
 
 /* scene */
-.scene { position: relative; background: #f3ead6; overflow: hidden; }
+.scene { position: relative; background: #f3ead6; overflow: hidden; container-type: inline-size; }
+@container (max-width: 560px) { .chips { display: none; } }
 .scene canvas { display: block; width: 100%; height: 100%; cursor: grab; }
 .ov { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .oz-tag { position: absolute; left: 0; top: 0; pointer-events: auto; cursor: pointer; display: flex; align-items: center; gap: 5px; background: #fff; color: #111; border-radius: 8px; padding: 3px 8px; font-size: 11.5px; white-space: nowrap; box-shadow: 0 2px 6px #0003; }
@@ -84,7 +90,7 @@ main { flex: 1; min-width: 0; overflow: hidden; position: relative; }
 .today { position: absolute; right: 16px; top: 14px; background: #141410ee; border-radius: 12px; padding: 12px 14px; min-width: 210px; }
 .today h4 { margin: 0 0 6px; color: var(--muted); letter-spacing: 1.5px; font-size: 11px; }
 .today div { display: flex; justify-content: space-between; gap: 16px; font-weight: 800; font-size: 13.5px; margin: 3px 0; } .today div span:last-child { font-family: var(--mono); color: var(--gold); }
-.tools { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; background: #141410f2; border-radius: 14px; padding: 6px; border: 1px solid #2c2b24; }
+.tools { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 16px); flex-wrap: wrap; justify-content: center; display: flex; align-items: center; gap: 4px; background: #141410f2; border-radius: 14px; padding: 6px; border: 1px solid #2c2b24; }
 .tools button { background: none; border: 0; color: #c9c3ad; padding: 8px 10px; border-radius: 9px; cursor: pointer; font-weight: 800; display: flex; align-items: center; gap: 6px; }
 .tools button:hover { background: #24231d; } .tools button.on { color: var(--gold); background: #2a250f; }
 .tools .sep { width: 1px; height: 24px; background: #333; margin: 0 4px; } .tools .zoom { font-family: var(--mono); color: #fff; min-width: 48px; text-align: center; }
@@ -241,9 +247,9 @@ body.day {
 .day .moments .m.on { background: #fff6d6; }
 .day .toast { background: #ffffff; box-shadow: 0 4px 14px #0002; }
 
-@media (max-width: 1250px) { .office { grid-template-columns: 270px 1fr 300px; } }
+@media (max-width: 1250px) { .office { --lw: 270px; --rw: 300px; } }
 @media (max-width: 980px) {
-  body { overflow: auto; } .shell { height: auto; } .office { grid-template-columns: 1fr; } .scene { height: 70vh; } .rail { width: 60px; }
+  body { overflow: auto; } .shell { height: auto; } .office { grid-template-columns: 1fr; } .rz { display: none; } .scene { height: 70vh; } .rail { width: 60px; }
   .grid2, .grid3, .profile, .brain, .kodah { grid-template-columns: 1fr; } .top .tb span.l { display: none; }
 }
 
