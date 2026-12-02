@@ -112,7 +112,9 @@ def control(jid: str, action: str) -> dict:
             _halt_current()
         activity("owner", f"Stopped “{j['title'][:60]}”. Continue picks up from “{STAGE_LABEL.get(j['stage'])}”", ref=jid)
     elif action in ("resume", "continue", "start", "retry"):
-        j = update(jid, status="running", error=None, paused_by=None)
+        gone = j.get("project") and not Path(j["project"]).exists()
+        j = update(jid, status="running", error=None, paused_by=None,
+                   **({"stage": "queued", "project": None, "notes": {}, "revisions": 0} if gone else {}))
         activity("owner", f"Continued “{j['title'][:60]}”", ref=jid)
         _wake.set()
     elif action == "cancel":
@@ -685,6 +687,8 @@ def review_top10(a):
               '{"selected": [ranks in your order, best first], "note": "one friendly sentence to Edith"}')
     r = run_claude("dakie", prompt, cwd=DATA, tools=[], log=_dakie_log())
     d = extract_json(r["text"])
+    if isinstance(d, list):
+        d = {"selected": d}
     ranks = [int(x) for x in d.get("selected", [])]
     valid = {m["rank"] for m in p["moments"]}
     ranks = [x for x in dict.fromkeys(ranks) if x in valid][:p["pick"]]
@@ -1067,6 +1071,11 @@ def worker():
             _wake.clear()
             continue
         stage = j["stage"]
+        if j.get("project") and stage not in ("queued", "init") and not Path(j["project"]).exists():
+            update(j["id"], status="failed", progress="",
+                   error="Project folder is gone (deleted or cleaned up). Retry starts this stream over.")
+            activity("edith", f"Skipped “{j['title'][:60]}”: its project folder is gone", kind="warn", ref=j["id"])
+            continue
         _current["job"] = j["id"]
         _current["halted"] = False
         agent = STAGE_AGENT.get(stage, "edith")
@@ -1085,7 +1094,7 @@ def worker():
                     if nxt == "done":
                         activity("dakie", f"Stream finished: “{x['title'][:60]}” 🎉", kind="published", ref=j["id"])
                         bump("streams_done")
-        except (ClaudeError, RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
+        except Exception as e:  # noqa: BLE001 — any crash fails this stream only; the worker keeps going
             if STOPPING.is_set():          # we killed it ourselves for a restart: resume later, not a failure
                 print(f"job {j['id']}: stage {stage} interrupted by server stop; it resumes on next start")
                 return

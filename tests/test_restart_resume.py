@@ -75,6 +75,31 @@ def test_real_crash_still_fails():
     pipeline.STOPPING.set(); pipeline._kill_current()   # stop that worker thread
 
 
+def test_missing_folder_and_crash_never_kill_worker():
+    """A stream whose project folder was deleted fails cleanly; an unexpected error in a stage
+    (IndexError, like the Dec 3 outage) fails that stream only and the worker keeps going."""
+    pipeline.STOPPING.clear(); PROBLEMS.clear()
+    pipeline.RUNNERS["edit"] = lambda j: [][0]                  # the old crash: IndexError in st_edit
+    pipeline.write_json(pipeline.JOBS, [
+        {"id": "g1", "status": "running", "stage": "top20", "title": "gone", "history": [], "project": str(TMP / "nope")},
+        {"id": "x1", "status": "running", "stage": "edit", "title": "crash", "history": [], "project": str(TMP)},
+    ])
+    t = threading.Thread(target=pipeline.worker, daemon=True)
+    t.start()
+    pipeline._wake.set()
+    for _ in range(60):
+        if pipeline.job("x1")["status"] == "failed":
+            break
+        time.sleep(0.1)
+    assert pipeline.job("g1")["status"] == "failed" and "folder is gone" in pipeline.job("g1")["error"]
+    assert pipeline.job("x1")["status"] == "failed", pipeline.job("x1")
+    assert t.is_alive(), "worker must survive a crashing stage"
+    pipeline.control("g1", "retry")                             # retry of a gone stream starts it over
+    assert pipeline.job("g1")["stage"] == "queued" and pipeline.job("g1")["project"] is None
+    pipeline.control("g1", "pause")
+    pipeline.STOPPING.set(); pipeline._wake.set()
+
+
 if __name__ == "__main__":
     n = 0
     for name, fn in list(globals().items()):
